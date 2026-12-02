@@ -38,7 +38,7 @@ function mount(){
   hub.innerHTML='<section class="portal-group"><h2>ATRIA</h2><div class="life-links">'+portalLink(0)+portalLink(1)+'</div></section>'+
    '<section class="portal-group"><h2>Ogłoszenia</h2><div class="life-links">'+portalLink(2)+portalLink(3)+'</div></section>';
  }else{
-  hub.innerHTML='<section class="life-card"><h2>Kalendarz</h2><div class="life-actions"><button class="btn" data-life="calendar">＋ Dodaj do Kalendarza Apple</button></div></section>';
+  hub.innerHTML='<section class="life-card"><h2>Kalendarz Apple</h2><div class="life-actions"><button class="btn" data-life="calendar">＋ Dodaj do Kalendarza Apple</button></div></section>';
  }
  main.append(hub);
 }
@@ -48,7 +48,8 @@ function renderWeather(){
  document.getElementById('weather-date').textContent=new Intl.DateTimeFormat('pl-PL',{weekday:'long',day:'numeric',month:'long'}).format(new Date());
  document.getElementById('weather-location').textContent=weatherLocation[2];
  output.replaceChildren();
- if(!weather){output.textContent=weatherStatus;return;}
+ if(!weather){output.hidden=true;return;}
+ output.hidden=false;
  const temperature=document.createElement('strong');
  temperature.className='weather-temperature';
  temperature.textContent=Math.round(weather.temperature)+'°C '+weather.label;
