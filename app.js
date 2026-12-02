@@ -163,7 +163,7 @@ let crmView='leads',offerFilter='all',offerSearch='';
 function pipelineView(){
  const showingOffers=crmView==='offers';
  const workspace=heading('CRM nieruchomości','Sprawy klientów, terminy kontaktu i oferty.')+
-  '<div class="crm-workspace-bar">'+crmTabs(crmView)+'<button class="btn gold" data-action="'+
+  '<div class="crm-workspace-bar">'+(office()?'':crmTabs(crmView))+'<button class="btn gold" data-action="'+
   (showingOffers?'crm-offer-pick':'lead-add')+'">'+icon('plus')+(showingOffers?'Nowa oferta':'Dodaj lead')+'</button></div>';
  if(showingOffers)return workspace+offersView(state,offerFilter,offerSearch);
  const counts=C.STAGES.filter(x=>x[0]!=='lost').map(([id,title])=>'<button class="stage-count filter '+(leadFilter==='stage:'+id?'active':'')+'" data-lead-filter="stage:'+id+'"><strong>'+state.leads.filter(l=>!l.archived&&l.stage===id).length+'</strong>'+title+'</button>').join('');
@@ -210,7 +210,7 @@ function moreView(){
  const p=Math.min(100,stats.commissionGrosz/(state.settings.monthlyGoal*100)*100);
  const storageStatus=loadFailed?'Zapis wstrzymany':saveFailed?'Błąd zapisu':navigator.onLine?'':'Tryb offline';
  return heading('Więcej','Narzędzia biura i ustawienia.')+
- '<div class="office-menu-grid" aria-label="Narzędzia biura">'+tabs.slice(5).map(([id,title,symbol])=>
+ '<div class="office-menu-grid" aria-label="Narzędzia biura">'+tabs.slice(navCount()).map(([id,title,symbol])=>
   '<button class="office-menu-tile" data-tab="'+id+'">'+icon(symbol)+'<span>'+title+'</span></button>').join('')+
   '<button class="office-menu-tile" data-action="office-import">'+icon('plus')+'<span>Import leadów</span></button><button class="office-menu-tile" data-action="settings">'+icon('settings')+'<span>Ustawienia</span></button></div>'+
  (storageStatus?'<p class="notice">'+storageStatus+'</p>':'')+'<div class="office-more-grid">'+(office()?'':profile()+challengesPanel())+
@@ -248,7 +248,8 @@ function clientCard(id,view='overview'){
  modal(client.name,contactBar(client,profileEntry)+clientSections(state,lead,fullHistory,view,overview,{tabs:clientTabs(lead),render:section=>clientTab(state,lead,section)}));
 }
 const GAME_TABS=[['dashboard','Pulpit','grid'],['pipeline','CRM','users'],['field','Teren','phone'],['portals','Portale','building'],['more','Więcej','grid'],['missions','Misje','target'],['empire','Imperium','building'],['rewards','Nagrody','gift'],['progress','Postęp','chart'],['calendar','Kalendarz','calendar'],['reports','Raporty','chart'],['templates','Szablony','document']];
-const OFFICE_TABS=[['today','Dziś','grid'],['pipeline','Klienci','users'],['offers','Oferty','home'],['calendar','Kalendarz','calendar'],['more','Więcej','settings'],['reports','Raporty','chart'],['templates','Szablony','document'],['portals','Portale','building']];
+const OFFICE_TABS=[['today','Dziś','grid'],['pipeline','Klienci','users'],['offers','Oferty','home'],['calendar','Kalendarz','calendar'],['reports','Raporty','chart'],['more','Więcej','settings'],['templates','Szablony','document'],['portals','Portale','building']];
+const navCount=()=>office()?6:5;
 let tabs=GAME_TABS;
 // Tryb biurowy (domyślny) chowa warstwę gry. Włączasz ją w ustawieniach.
 function office(){return !state.settings.game;}
@@ -271,7 +272,7 @@ function render(){
  tabs=office()?OFFICE_TABS:GAME_TABS;tab=resolveTab(tab);if(document.body.dataset)document.body.dataset.mode=office()?'office':'game';
  if(tab==='offers')crmView='offers';else if(tab==='pipeline'&&office())crmView='leads';
  document.body.classList.toggle('calm',!state.settings.motion);
- $('#nav').innerHTML=tabs.slice(0,5).map(([id,title,i])=>'<button class="nav-item '+((id===tab||id==='more'&&tabs.slice(5).some(item=>item[0]===tab))?'active':'')+'" data-tab="'+id+'" '+((id===tab||id==='more'&&tabs.slice(5).some(item=>item[0]===tab))?'aria-current="page"':'')+'>'+icon(i)+'<span>'+title+'</span></button>').join('');
+ $('#nav').innerHTML=tabs.slice(0,navCount()).map(([id,title,i])=>'<button class="nav-item '+((id===tab||id==='more'&&tabs.slice(navCount()).some(item=>item[0]===tab))?'active':'')+'" data-tab="'+id+'" '+((id===tab||id==='more'&&tabs.slice(navCount()).some(item=>item[0]===tab))?'aria-current="page"':'')+'>'+icon(i)+'<span>'+title+'</span></button>').join('');
  $('#main').setAttribute?.('data-view',tab);
  $('#main').innerHTML=({field:()=>heading('Teren','Kontakty i notatki pod ręką.'),portals:()=>heading('Portale','Strona biura, Facebook i serwisy ogłoszeniowe.'),more:moreView,dashboard:dashboardView,today:todayView,offers:pipelineView,calendar:officeCalendarView,reports:officeReportsView,templates:officeTemplatesView,pipeline:pipelineView,missions:missionsView,empire:empireView,rewards:rewardsView,progress:progressView}[tab])();
  state.lastVisit=today();save();renderFocus();
@@ -470,7 +471,8 @@ window.addEventListener('storage',e=>{if(e.key===KEY&&e.newValue)act(()=>{state=
 let lastDay=today();setInterval(()=>{renderFocus();if(lastDay!==today()){lastDay=today();render();}},1000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){renderFocus();if(lastDay!==today()){lastDay=today();render();}}});
 render();
-if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js').then(reg=>{if(navigator.serviceWorker.controller)return;if(reg.active)toast('ATRIA CRM działa teraz także offline.');else reg.addEventListener('updatefound',()=>reg.installing?.addEventListener('statechange',e=>{if(e.target.state==='activated')toast('ATRIA CRM działa teraz także offline.');}));}).catch(()=>toast('Tryb offline chwilowo niedostępny. Zapis lokalny nadal działa.'));
+function offlineReady(){try{if(localStorage.getItem('atria_offline_notice'))return;localStorage.setItem('atria_offline_notice','1');}catch{}toast('ATRIA CRM działa teraz także offline.');}
+if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js').then(reg=>{if(navigator.serviceWorker.controller)return;if(reg.active)offlineReady();else reg.addEventListener('updatefound',()=>reg.installing?.addEventListener('statechange',e=>{if(e.target.state==='activated')offlineReady();}));}).catch(()=>toast('Tryb offline chwilowo niedostępny. Zapis lokalny nadal działa.'));
 
 // Shared add-ons use the existing validator and persistence path.
 document.addEventListener('companion-state',e=>{const q=e.detail;if(q.action==='read'){q.result=structuredClone(state);return;}try{if(loadFailed)throw Error('Najpierw odzyskaj oryginalny zapis w ustawieniach.');const before=state,next=structuredClone(state);q.update(next);C.validate(next);state=next;if(!save()){state=before;throw Error('Nie udało się zapisać zmiany.');}render();q.result=true;}catch(err){q.error=err.message;}});
