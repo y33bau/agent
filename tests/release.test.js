@@ -11,7 +11,8 @@ test('every file the app loads is precached by the service worker', () => {
   const core = read('sw.js').match(/const CORE = \[([\s\S]*?)\]/)[1];
   const cached = new Set([...core.matchAll(/'\.\/([^']*)'/g)].map(m => m[1]));
   const html = read('index.html');
-  for (const [, src] of html.matchAll(/src="\.\/([^"]+)"/g)) assert.ok(cached.has(src), src + ' missing from CORE');
+  for (const [, src] of html.matchAll(/(?:src|href)="\.\/([^"]+)"/g))
+    if (/\.(js|css)$/.test(src)) assert.ok(cached.has(src), src + ' missing from CORE');
   // Modules imported by those scripts must be available offline too.
   for (const file of readdirSync(new URL('../', import.meta.url)).filter(f => f.endsWith('.js') && f !== 'sw.js'))
     for (const [, dep] of read(file).matchAll(/from '\.\/([^']+)'/g))

@@ -1,4 +1,4 @@
-const CACHE = 'atria-crm-v3.0.0';
+const CACHE = 'atria-crm-v3.1.0';
 const CORE = [
   './storage-guard.js',
   './backup.js',
@@ -18,6 +18,7 @@ const CORE = [
   './',
   './index.html',
   './styles.css',
+  './theme.css',
   './core.js',
   './app.js',
   './notifications.js',

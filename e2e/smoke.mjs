@@ -68,10 +68,7 @@ const settings = async () => {
 
 await page.goto('https://app.test/');
 await page.waitForSelector('#nav button');
-assert.equal(
-  (await page.locator('#nav button').allInnerTexts()).join(','),
-  'Dziś,Klienci,Oferty,Kalendarz,Raporty,Więcej'
-);
+assert.equal((await page.locator('#nav button').allInnerTexts()).join(','), 'Dziś,Klienci,Oferty,Kalendarz,Więcej');
 
 // New client -> call -> saved in history.
 await page.click('[data-action=lead-add]');
@@ -86,10 +83,18 @@ assert.equal(await page.locator('#modal').evaluate(dialog => dialog.open), true)
 await page.keyboard.press('Escape');
 
 // Every main view renders.
-for (const tab of ['pipeline', 'offers', 'calendar', 'reports', 'more', 'today']) {
+for (const tab of ['pipeline', 'offers', 'calendar', 'more', 'today']) {
   await page.click(`[data-tab=${tab}]`);
   assert.ok((await page.locator('#main h1').first().innerText()).length > 0, tab);
 }
+// Raporty, Szablony and Portale live under „Więcej”.
+await page.click('#nav [data-tab=more]');
+for (const tab of ['reports', 'templates', 'portals']) {
+  await page.click(`#main [data-tab=${tab}]`);
+  assert.ok((await page.locator('#main h1').first().innerText()).length > 0, tab);
+  await page.click('#nav [data-tab=more]');
+}
+await page.click('#nav [data-tab=today]');
 
 // Automatic backup, then password protection.
 step = 'backup';

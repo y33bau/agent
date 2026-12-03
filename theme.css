@@ -1,0 +1,342 @@
+/* ATRIA CRM light office theme. Loaded after styles.css and overrides its dark palette. */
+:root {
+  color-scheme: light;
+  --bg: #f3f5f8;
+  --panel: #ffffff;
+  --line: #dbe2ea;
+  --muted: #5a6a7b;
+  --cream: #1b2a3b;
+  --gold: #1d5fa8;
+  --green: #2b7a5e;
+  --red: #b3392f;
+  --radius: 14px;
+  --ink: #1b2a3b;
+  --accent: #1d5fa8;
+  --accent-strong: #174d8b;
+  --accent-soft: #e5eef8;
+  --field: #ffffff;
+  --field-line: #c4cfdb;
+}
+body {
+  background: var(--bg);
+  color: var(--ink);
+}
+a {
+  color: var(--accent);
+}
+.panel,
+.life-card,
+.crm-toolbar,
+.office-menu-tile,
+.stage-count,
+.kpi,
+.office-metrics > * {
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  box-shadow: 0 1px 2px #1b2a3b12;
+}
+.sidebar {
+  background: #ffffff;
+  border-color: var(--line);
+  box-shadow: none;
+}
+.brand-mark {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+}
+.brand b,
+.brand small {
+  color: var(--ink);
+}
+.nav-item {
+  color: var(--muted);
+  background: transparent;
+}
+.nav-item:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.nav-item.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: none;
+}
+.nav-label,
+.sidebar-bottom .settings-link {
+  color: var(--muted);
+}
+.btn {
+  background: #fff;
+  color: var(--ink);
+  border: 1px solid var(--field-line);
+  box-shadow: none;
+}
+.btn:hover {
+  background: var(--accent-soft);
+}
+.btn.gold,
+.btn.primary {
+  background: var(--accent);
+  color: #fff;
+  border: 1px solid var(--accent);
+  box-shadow: none;
+}
+.btn.gold:hover,
+.btn.primary:hover {
+  background: var(--accent-strong);
+}
+.btn.ghost {
+  background: #fff;
+  color: var(--ink);
+  border: 1px solid var(--field-line);
+}
+.btn.text {
+  background: transparent;
+  border-color: transparent;
+  color: var(--accent);
+}
+.btn.danger {
+  background: #fff;
+  color: var(--red);
+  border-color: #e3b5b0;
+}
+input,
+select,
+textarea {
+  background: var(--field);
+  color: var(--ink);
+  border: 1px solid var(--field-line);
+}
+input::placeholder,
+textarea::placeholder {
+  color: #8896a5;
+}
+label,
+.field {
+  color: var(--ink);
+}
+dialog {
+  background: #fff;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  box-shadow: 0 20px 50px #1b2a3b40;
+}
+dialog::backdrop {
+  background: #1b2a3b66;
+}
+.toast {
+  background: var(--ink);
+  color: #fff;
+}
+.notice {
+  background: var(--accent-soft);
+  color: var(--ink);
+  border: 1px solid #c3d6ec;
+}
+hr {
+  border-color: var(--line);
+}
+/* Section headers: plain cards instead of photo banners. */
+.office-intro {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  box-shadow: 0 1px 2px #1b2a3b12;
+  min-height: 0;
+}
+.office-intro::before,
+.office-intro::after {
+  display: none;
+}
+.office-intro h1,
+.office-intro .subtitle,
+.office-intro .office-agency {
+  color: var(--ink);
+  text-shadow: none;
+}
+.office-intro .office-agency {
+  color: var(--accent);
+}
+.office-intro-actions .ghost {
+  background: #fff;
+  color: var(--ink);
+  border: 1px solid var(--field-line);
+}
+/* Second pass: surfaces and text with hard-coded dark values in styles.css. */
+.field,
+.record-facts,
+.sidebar-bottom p,
+footer {
+  color: var(--muted);
+}
+.field input,
+.field select,
+.field textarea,
+.search,
+.crm-toolbar input,
+select {
+  background: var(--field);
+  color: var(--ink);
+  border: 1px solid var(--field-line);
+}
+.field input:focus,
+.field select:focus,
+.field textarea:focus,
+.search:focus {
+  border-color: var(--accent);
+  outline: 2px solid var(--accent-soft);
+}
+.kpi,
+.office-kpi,
+.office-row,
+.office-mini,
+.stage-count,
+.task,
+.choice,
+.profile {
+  background: #f6f8fb;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  box-shadow: none;
+}
+.choice:hover,
+.stage-count:hover,
+.office-menu-tile:hover {
+  background: var(--accent-soft);
+}
+.crm-toolbar,
+.crm-record-card,
+.office-menu-tile {
+  background: var(--panel);
+  border-color: var(--line);
+}
+#lead-grid .next-action {
+  background: #f3f6f9;
+  border-color: var(--line);
+  color: var(--ink);
+}
+.crm-tabs {
+  background: #eaeff4;
+  border: 1px solid var(--line);
+}
+.crm-tabs .filter,
+.crm-tabs button {
+  color: var(--muted);
+}
+.crm-tabs .filter.active,
+.crm-tabs button[aria-pressed='true'],
+.crm-tabs [aria-current] {
+  background: #fff;
+  color: var(--accent);
+  box-shadow: 0 1px 2px #1b2a3b1f;
+}
+.crm-ai,
+.crm-ai [data-ai-result] {
+  background: #f6f8fb;
+  border-color: var(--line);
+  color: var(--ink);
+}
+.filter {
+  background: #fff;
+  color: var(--ink);
+  border: 1px solid var(--field-line);
+}
+.filter.active,
+.crm-quick .filter.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.date-pill {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.date-pill.overdue {
+  background: #fbe9e7;
+  color: var(--red);
+}
+.stage-badge {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 0;
+}
+.track {
+  background: #e3e9ef;
+}
+.fill {
+  background: var(--accent);
+}
+.focus-bar {
+  background: #fff;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  box-shadow: 0 6px 20px #1b2a3b26;
+}
+.empty > .icon {
+  color: #9aa9b8;
+}
+.life-links .life-link,
+.portal-group .life-links .life-link {
+  background: #fff !important;
+  border: 1px solid var(--line);
+  box-shadow: none;
+  color: var(--ink) !important;
+}
+.life-link strong {
+  color: var(--ink) !important;
+}
+.life-link small {
+  color: var(--muted) !important;
+}
+.portal-mark {
+  background: #f3f5f8;
+}
+.notice {
+  color: var(--ink);
+}
+/* Calmer headers: sans-serif, compact. */
+.office-intro h1,
+h1 {
+  font-family: Inter, 'Segoe UI', system-ui, sans-serif;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  font-size: clamp(24px, 3vw, 32px);
+}
+.office-intro {
+  border-radius: 16px;
+}
+.office-intro-content {
+  padding: 22px 26px;
+}
+.panel,
+.life-card,
+.crm-toolbar,
+.kpi,
+.dashboard-weather {
+  border-radius: 14px;
+}
+.dashboard-weather {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  box-shadow: none;
+}
+.weather-temperature {
+  color: var(--ink);
+}
+h2,
+h3,
+.crm-record-card h3,
+.lead-card h3,
+.office-menu-tile {
+  font-family: Inter, 'Segoe UI', system-ui, sans-serif;
+  letter-spacing: -0.01em;
+}
+.crm-workspace-bar {
+  display: flex;
+  justify-content: flex-end;
+}
+.crm-workspace-bar .btn {
+  width: auto;
+  min-width: 160px;
+}
