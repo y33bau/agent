@@ -123,9 +123,8 @@ await page.evaluate(() => {
   localStorage.setItem('agent_empire_v2', JSON.stringify(state));
 });
 step = 'fresh tab';
-// A fresh tab instead of reload: the first one is closed once its pending backup write is done.
+// A second tab instead of reload or close: tearing down a page mid-backup crashed headless Chromium in CI.
 await page.waitForTimeout(1500);
-await page.close();
 page = await context.newPage();
 watch(page);
 await page.goto('https://app.test/');
