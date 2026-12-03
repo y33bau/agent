@@ -1,4 +1,4 @@
-const CACHE = 'agent-empire-v2.9.3';
+const CACHE = 'atria-crm-v3.0.0';
 const CORE = [
   './storage-guard.js',
   './offer-ai.js',
@@ -10,9 +10,6 @@ const CORE = [
   './office-ui.js',
   './office-actions.js',
   './sync-crypto.js',
-  './companion.js',
-  './companion-core.js',
-  './app-bridge.js',
   './sync.js',
   './features.js',
   './updates.js',
@@ -44,7 +41,11 @@ self.addEventListener('activate', event =>
     caches
       .keys()
       .then(keys =>
-        Promise.all(keys.filter(k => k.startsWith('agent-empire-') && k !== CACHE).map(k => caches.delete(k)))
+        Promise.all(
+          keys
+            .filter(k => (k.startsWith('agent-empire-') || k.startsWith('atria-crm-')) && k !== CACHE)
+            .map(k => caches.delete(k))
+        )
       )
       .then(() => self.clients.claim())
   )

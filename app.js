@@ -1,6 +1,6 @@
 import * as C from './core.js';
 import { crmData } from './crm-core.js';
-import { clientSections, crmTabs, offersView } from './crm-ui.js';
+import { clientSections, offersView } from './crm-ui.js';
 import { createCrmActions } from './crm-actions.js';
 import {
   calendarView,
@@ -30,20 +30,14 @@ const paths = {
   home: 'm3 11 9-8 9 8M5 10v11h14V10M10 21v-7h4v7',
   building: 'M5 22V6h10v16M15 11h5v11M3 22h19M8 10h4m-4 4h4m-4 4h4M8 2h4v4',
   trophy: 'M7 3h10v7a5 5 0 0 1-10 0zm10 1h4v3a4 4 0 0 1-4 4M7 4H3v3a4 4 0 0 0 4 4m5 4v5m-5 1h10',
-  target: 'M21 12a9 9 0 1 1-9-9M17 12a5 5 0 1 1-5-5m0 5 9-9m-5 0h5v5',
-  gift: 'M3 9h18v4H3zm2 4v8h14v-8M12 9v12m0-12C3 9 5 1 9 4zm0 0c9 0 7-8 3-5z',
   chart: 'M4 20h17M6 16v-4m6 4V8m6 8V3',
   users: 'M9 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M2 21v-2a6 6 0 0 1 12 0v2M17 4a4 4 0 0 1 0 8m1 3a6 6 0 0 1 4 6',
-  camera: 'M3 7h5l2-3h4l2 3h5v14H3zM16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
-  network:
-    'M14 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0M12 4v6m0 4v6M4 12h6m4 0h6M8 5l3 5m2 4 3 5M5 8l5 3m4 2 5 3M5 16l5-3m4-2 5-3',
   spark: 'm12 2 2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5z',
   settings: 'M5 7h14m-9 0V4m0 6V7m-5 5h14m-4 0V9m0 6v-3M5 17h14m-9 0v-3m0 6v-3',
   document: 'M5 2h10l4 4v16H5zm10 0v5h4M8 12h8m-8 4h6',
   plus: 'M12 5v14M5 12h14',
   clock: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 7v5l3 2',
-  check: 'm5 12 4 4L19 6',
-  coin: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0m-9-5v10m3-8h-4a2 2 0 0 0 0 4h2a2 2 0 0 1 0 4H8'
+  check: 'm5 12 4 4L19 6'
 };
 function icon(name) {
   return (
@@ -55,7 +49,6 @@ let state,
   calOffset = 0,
   reportPeriod = 'month',
   leadFilter = 'active',
-  taskFilter = 'active',
   search = '',
   notice = '',
   loadFailed = false,
@@ -67,14 +60,9 @@ let state,
   installPrompt = null;
 try {
   const raw = localStorage.getItem(KEY);
-  if (raw) state = C.validate(JSON.parse(raw));
+  if (raw) state = C.normalize(C.validate(JSON.parse(raw)));
   else {
-    const a = localStorage.getItem('realestate_agent'),
-      q = localStorage.getItem('realestate_quests');
-    state = a || q ? C.migrate(a ? JSON.parse(a) : null, q ? JSON.parse(q) : null) : C.fresh();
-    if (a || q)
-      notice =
-        'Twój dotychczasowy dorobek jest tutaj. Dawna „prowizja” stała się żetonami gry. Rzeczywiste transakcje liczysz od osobnych wpisów.';
+    state = C.fresh();
     localStorage.setItem(KEY, JSON.stringify(state));
   }
 } catch {
@@ -83,11 +71,9 @@ try {
   notice =
     'Nie udało się odczytać danych. Oryginalny zapis pozostaje nienaruszony. W ustawieniach możesz go pobrać lub wczytać poprawną kopię.';
 }
-const priorVisit = state.lastVisit,
-  today = () => C.dayKey(),
+const today = () => C.dayKey(),
   money = n =>
-    new Intl.NumberFormat('pl-PL', { style: 'currency', currency: 'PLN', maximumFractionDigits: 2 }).format(n / 100),
-  number = n => new Intl.NumberFormat('pl-PL').format(n);
+    new Intl.NumberFormat('pl-PL', { style: 'currency', currency: 'PLN', maximumFractionDigits: 2 }).format(n / 100);
 function save() {
   if (loadFailed) return false;
   try {
@@ -114,49 +100,6 @@ function act(fn) {
   } catch (e) {
     toast(e.message || 'Nie udało się wykonać działania.');
   }
-}
-function celebrate(earned) {
-  if (office()) {
-    toast('Zapisano w historii.');
-    return;
-  }
-  if (state.settings.motion && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    const root = $('#confetti');
-    root.replaceChildren();
-    for (let i = 0; i < 18; i++) {
-      const p = document.createElement('i');
-      p.className = 'confetti';
-      p.style.cssText =
-        '--dx:' +
-        (Math.random() - 0.5) * 400 +
-        'px;--dy:' +
-        (Math.random() - 0.5) * 330 +
-        'px;--r:' +
-        Math.random() * 600 +
-        'deg;background:' +
-        ['#d9bd79', '#b8cfa7', '#eee9d4'][i % 3];
-      root.append(p);
-    }
-    setTimeout(() => root.replaceChildren(), 900);
-  }
-  if (state.settings.sound)
-    try {
-      const A = window.AudioContext || window.webkitAudioContext,
-        ctx = new A();
-      [440, 554, 659].forEach((hz, i) => {
-        const o = ctx.createOscillator(),
-          g = ctx.createGain();
-        o.connect(g);
-        g.connect(ctx.destination);
-        o.frequency.value = hz;
-        g.gain.setValueAtTime(0.04, ctx.currentTime + i * 0.09);
-        g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.09 + 0.2);
-        o.start(ctx.currentTime + i * 0.09);
-        o.stop(ctx.currentTime + i * 0.09 + 0.22);
-      });
-      setTimeout(() => ctx.close(), 1200);
-    } catch {}
-  toast(earned ? 'Ruch wykonany. +' + earned.xp + ' XP · +' + earned.coins + ' żetonów' : 'Twoje imperium rośnie.');
 }
 function dateLabel(day) {
   return new Date(day + 'T12:00:00').toLocaleDateString('pl-PL', { day: 'numeric', month: 'short' });
@@ -189,382 +132,6 @@ function heading(title, subtitle, action, label) {
     title,
     subtitle,
     action ? '<button class="btn gold" data-action="' + action + '">' + icon('plus') + label + '</button>' : ''
-  );
-}
-function empty(title, sub, action, label, which = 'target') {
-  return (
-    '<div class="empty">' +
-    icon(which) +
-    '<h3>' +
-    title +
-    '</h3><p>' +
-    sub +
-    '</p>' +
-    (action ? '<button class="btn ghost" data-action="' + action + '">' + label + '</button>' : '') +
-    '</div>'
-  );
-}
-function city(full = false) {
-  const { office, studio, network } = state.buildings,
-    h = office * 15;
-  return (
-    '<svg class="' +
-    (full ? 'hero-art' : 'city-mini') +
-    '" viewBox="0 0 370 250" aria-label="Panorama Twojego biura" role="img"><defs><linearGradient id="city-g" x2="0" y2="1"><stop stop-color="#d9bd79" stop-opacity=".15"/><stop offset="1" stop-color="#d9bd79" stop-opacity="0"/></linearGradient></defs><g fill="none" stroke="#d9bd79" stroke-width=".9" stroke-opacity=".6"><path d="M12 225h345M25 225v-54h36v54m5 0V124h48v101m8 0V84h58v141m-44-141V64h31v20m23 141V' +
-    (81 - h) +
-    'h68v' +
-    (144 + h) +
-    'm-55-' +
-    (144 + h) +
-    'v-14h41v14m-33-14v-18h25v18m9-18v-24m20 169V130h48v95m8 0v-77h35v77"/><path d="M32 183h21m-21 12h21m-21 12h21M75 138h29m-29 13h29m-29 13h29m-29 13h29m-29 13h29m-29 13h29M133 99h35m-35 13h35m-35 13h35m-35 13h35m-35 13h35m-35 13h35m-35 13h35m-35 13h35m-35 13h35M201 95h45m-45 15h45m-45 15h45m-45 15h45m-45 15h45m-45 15h45m-45 15h45m-45 15h45M277 144h29m-29 13h29m-29 13h29m-29 13h29m-29 13h29M324 163h20m-20 13h20m-20 13h20m-20 13h20"/><path d="M12 234h345m-281 7h220" stroke-opacity=".2"/></g><path d="M190 225V' +
-    (81 - h) +
-    'h68v' +
-    (144 + h) +
-    'z" fill="url(#city-g)"/><g fill="#d9bd79" opacity=".6">' +
-    (office ? '<path d="M204 112h9v10h-9zm18 0h9v10h-9zm18 0h9v10h-9z"/>' : '') +
-    (studio ? '<path d="M133 151h9v10h-9zm18 0h9v10h-9zm-18 26h9v10h-9z"/>' : '') +
-    (network ? '<path d="M277 157h9v10h-9zm16 26h9v10h-9z"/>' : '') +
-    '</g><circle cx="322" cy="47" r="20" stroke="#d9bd79" stroke-opacity=".25" fill="#d9bd7905"/><path d="M37 57h35m-18-17v35" stroke="#d9bd79" stroke-opacity=".15"/></svg>'
-  );
-}
-function profile() {
-  const b = C.balance(state),
-    l = C.levelInfo(b.xp);
-  return (
-    '<section class="panel profile"><div class="profile-head"><div class="rank-icon">' +
-    icon('trophy') +
-    '</div><div><div class="eyebrow">POZIOM ' +
-    l.level +
-    ' / ' +
-    esc(state.settings.agency) +
-    '</div><h3>' +
-    l.rank +
-    '</h3><p class="tiny muted">' +
-    esc(state.settings.name) +
-    '</p></div></div><div class="progress-info"><span>Do kolejnego poziomu</span><span>' +
-    l.xp +
-    ' / ' +
-    l.needed +
-    ' XP</span></div><div class="track" role="progressbar" aria-label="Do kolejnego poziomu" aria-valuenow="' +
-    l.xp +
-    '" aria-valuemin="0" aria-valuemax="' +
-    l.needed +
-    '"><div class="fill" style="width:' +
-    Math.min(100, (l.xp / l.needed) * 100) +
-    '%"></div></div><div class="wallet"><div><strong>' +
-    number(b.coins) +
-    '</strong><small>◈ żetony nagród</small></div><div><strong>' +
-    number(b.influence) +
-    '</strong><small>◇ wpływ na rozwój biura</small></div></div></section>'
-  );
-}
-function kpis() {
-  const stats = C.totals(state, today()),
-    week = C.totals(state, C.offsetDay(today(), -6), today());
-  return (
-    '<div class="kpi-grid">' +
-    [
-      ['Telefony', stats.calls, 'Dzisiaj · cel ' + state.settings.calls, 'phone', false],
-      ['Rozmowy', stats.conversations, 'Dzisiaj', 'users', false],
-      ['Spotkania', week.meetings, 'Ostatnie 7 dni', 'calendar', false],
-      ['Umowy', week.mandates, 'Ostatnie 7 dni', 'key', true]
-    ]
-      .map(
-        ([name, value, sub, i, highlight]) =>
-          '<div class="kpi ' +
-          (highlight ? 'highlight' : '') +
-          '"><div class="kpi-head"><span>' +
-          name +
-          '</span>' +
-          icon(i) +
-          '</div><strong>' +
-          value +
-          '</strong><small>' +
-          sub +
-          '</small></div>'
-      )
-      .join('') +
-    '</div>'
-  );
-}
-function coach() {
-  const d = C.totals(state, today()),
-    hour = new Date().getHours();
-  if (hour < 8 || hour >= 19)
-    return 'Na dziś wystarczy? Zapisz następny krok na jutro. Rano masz działać, a nie zgadywać, od czego zacząć.';
-  if (d.calls === 0)
-    return state.settings.bold
-      ? 'Panel nie wykona za Ciebie telefonu. Wybierz jeden kontakt. Numer, oddech, pierwszy ruch.'
-      : 'Zacznij od jednego telefonu. Tylko jedna rozmowa na początek.';
-  if (d.calls < state.settings.calls)
-    return (
-      'Masz już ' + d.calls + ' telefonów. Jeszcze ' + (state.settings.calls - d.calls) + ' do celu. Jeden numer naraz.'
-    );
-  return 'Plan telefonów dowieziony. Teraz dopilnuj follow-upów — dobra rozmowa zasługuje na następny krok.';
-}
-function challengesPanel() {
-  return (
-    '<section class="panel"><div class="section-head"><h2>Dzienny kontrakt</h2><span class="section-label">RESET O PÓŁNOCY</span></div>' +
-    C.challenges(state)
-      .map(
-        (c, i) =>
-          '<div class="mission"><div class="mission-title">' +
-          icon(['phone', 'users', 'calendar'][i]) +
-          c.title +
-          '<span class="mission-stats">' +
-          c.current +
-          ' / ' +
-          c.target +
-          '</span></div><div class="track"><div class="fill" style="width:' +
-          Math.min(100, (c.current / c.target) * 100) +
-          '%"></div></div><div class="mission-foot"><span>+' +
-          c.xp +
-          ' XP · +' +
-          c.coins +
-          ' żetonów</span>' +
-          (c.claimed
-            ? '<span style="color:var(--green)">✓ Bonus odebrany</span>'
-            : c.current >= c.target
-              ? '<button class="btn small gold" data-action="claim" data-id="' + c.id + '">Odbierz bonus</button>'
-              : '<span>Każdy ruch przybliża Cię do celu</span>') +
-          '</div></div>'
-      )
-      .join('') +
-    '</section>'
-  );
-}
-function nextRow(l) {
-  return (
-    '<article class="lead-row"><div class="lead-monogram">' +
-    esc(l.name.slice(0, 1).toUpperCase()) +
-    '</div><div class="lead-info"><strong>' +
-    esc(l.name) +
-    '</strong><p>' +
-    esc(l.nextAction || 'Ustal kolejny krok') +
-    '</p></div>' +
-    datePill(l.nextDate) +
-    '<button class="icon-btn" data-action="log-lead" data-id="' +
-    esc(l.id) +
-    '" aria-label="' +
-    esc('Zapisz kontakt: ' + l.name) +
-    '">' +
-    icon('arrow') +
-    '</button></article>'
-  );
-}
-const drawnMoves = new Set();
-function drawMove() {
-  const day = today();
-  const contacts = C.dueLeads(state, day).map(lead => {
-    const number = lead.phone.replace(/[^+0-9]/g, '');
-    const phone = /^\+?\d{6,15}$/.test(number) ? '<a class="btn gold" href="tel:' + number + '">Zadzwoń</a>' : '';
-    return {
-      key: 'lead:' + lead.id,
-      title: 'Skontaktuj się z ' + lead.name,
-      detail: lead.nextAction,
-      actions:
-        phone +
-        '<button class="btn" data-action="log-lead" data-id="' +
-        esc(lead.id) +
-        '">Zapisz wynik telefonu</button><button class="btn" data-action="client-card" data-id="' +
-        esc(lead.id) +
-        '">Karta klienta</button>'
-    };
-  });
-  const missions = state.tasks
-    .filter(task => C.taskAvailable(task, day) && !C.taskDone(state, task, day))
-    .map(task => ({
-      key: 'task:' + task.id,
-      title: task.title,
-      detail: 'Otwarta misja',
-      actions: '<button class="btn gold" data-action="draw-missions">Otwórz misje</button>'
-    }));
-  const ideas = [
-    [
-      'Pozyskiwanie',
-      'Sprawdź 3 nowe ogłoszenia prywatne',
-      'Wybierz jedną ofertę, przy której możesz realnie pomóc właścicielowi.',
-      'portals'
-    ],
-    [
-      'Pozyskiwanie',
-      'Wróć do dawnego źródła poleceń',
-      'Wybierz jedną osobę i przygotuj krótką, osobistą wiadomość.',
-      'pipeline'
-    ],
-    [
-      'Pozyskiwanie',
-      'Przećwicz otwarcie rozmowy',
-      'Powiedz na głos dwa zdania, którymi przedstawisz się właścicielowi.'
-    ],
-    [
-      'Pozyskiwanie',
-      'Przygotuj odpowiedź na typową obiekcję',
-      'Zapisz krótką odpowiedź na pytanie o prowizję lub wyłączność.'
-    ],
-    [
-      'Pozyskiwanie',
-      'Zrób 5 minut akwizycji',
-      'Wybierz jedną ulicę albo miejscowość i sprawdź nowe ogłoszenia.',
-      'focus'
-    ],
-    [
-      'CRM',
-      'Uzupełnij jeden kontakt',
-      'Dopisz brakujący numer, preferowaną formę kontaktu albo istotną notatkę.',
-      'pipeline'
-    ],
-    [
-      'CRM',
-      'Zaplanuj kolejny krok w jednej sprawie',
-      'Ustal konkretne działanie i datę powrotu do klienta.',
-      'pipeline'
-    ],
-    [
-      'CRM',
-      'Przejrzyj sprawy po spotkaniach',
-      'Wybierz jedno spotkanie i przygotuj krótkie podsumowanie ustaleń.',
-      'pipeline'
-    ],
-    [
-      'CRM',
-      'Zapisz kryteria kupującego',
-      'Dopisz budżet, lokalizację i trzy warunki, na których klientowi zależy.',
-      'pipeline'
-    ],
-    ['CRM', 'Uporządkuj jedną odłożoną sprawę', 'Sprawdź, czy warto do niej wrócić, i zaktualizuj etap.', 'pipeline'],
-    ['Oferty', 'Porównaj 3 podobne nieruchomości', 'Zapisz cenę za metr i najważniejsze różnice.', 'portals'],
-    [
-      'Oferty',
-      'Sprawdź, co zmieniło się na rynku',
-      'Znajdź jedną zmianę ceny lub nową ofertę w rejonie, w którym działasz.',
-      'portals'
-    ],
-    ['Oferty', 'Popraw pierwsze zdanie ogłoszenia', 'Umieść najważniejszy atut nieruchomości w pierwszym zdaniu.'],
-    [
-      'Oferty',
-      'Przejrzyj zdjęcia jednej oferty',
-      'Wybierz lepsze zdjęcie główne i wskaż jedno ujęcie do uzupełnienia.'
-    ],
-    ['Oferty', 'Sprawdź kompletność ogłoszenia', 'Zweryfikuj metraż, piętro, opłaty i dostępność.'],
-    ['Marketing', 'Zapisz pomysł na krótki film', 'Wybierz jeden atut nieruchomości i rozpisz trzy ujęcia.'],
-    ['Marketing', 'Przygotuj szkic posta ATRIA', 'Zacznij od pytania, które często zadają klienci.'],
-    ['Marketing', 'Przygotuj opis zdjęcia oferty', 'Wyjaśnij jednym zdaniem, co to miejsce daje kupującemu.'],
-    [
-      'Marketing',
-      'Sprawdź profil ATRIA oczami klienta',
-      'Zobacz, czy łatwo znaleźć telefon, ofertę i sposób kontaktu.',
-      'portals'
-    ],
-    [
-      'Marketing',
-      'Zapisz pomysł na poradę dla sprzedających',
-      'Wybierz jedną rzecz, którą warto przygotować przed pierwszą prezentacją.'
-    ],
-    [
-      'Teren',
-      'Sprawdź trasę na najbliższą prezentację',
-      'Zaplanuj dojazd, miejsce parkowania i punkt spotkania.',
-      'field'
-    ],
-    ['Teren', 'Przygotuj trzy pytania na oględziny', 'Dopytaj o stan, koszty utrzymania i termin wydania.', 'field'],
-    ['Teren', 'Zrób listę ujęć przed wizytą', 'Uwzględnij wejście, wnętrze, widok i otoczenie.', 'field'],
-    ['Teren', 'Wybierz jedną okolicę do rozpoznania', 'Sprawdź dojazd, usługi i charakter zabudowy.', 'field'],
-    ['Organizacja', 'Zaplanuj jeden blok telefonów', 'Wybierz porę i przygotuj krótką listę kontaktów.', 'focus'],
-    ['Organizacja', 'Uporządkuj materiały jednej nieruchomości', 'Zbierz zdjęcia, opis i ustalenia w jednym miejscu.'],
-    ['Organizacja', 'Rozbij jedną dużą misję', 'Zapisz pierwszy krok, który możesz zrobić dzisiaj.', 'missions'],
-    [
-      'Organizacja',
-      'Zapisz jedno działanie z ostatniej rozmowy',
-      'Dodaj następny krok do CRM, póki pamiętasz szczegóły.',
-      'pipeline'
-    ]
-  ];
-  const labels = {
-    portals: 'Otwórz portale',
-    pipeline: 'Otwórz CRM',
-    field: 'Otwórz Teren',
-    missions: 'Otwórz misje',
-    focus: 'Ustaw timer'
-  };
-  const suggestions = ideas.map(([category, title, detail, destination], index) => ({
-    key: 'idea:' + index,
-    title,
-    detail: category + ' · ' + detail,
-    actions: destination
-      ? '<button class="btn gold" data-action="draw-open" data-id="' +
-        destination +
-        '">' +
-        labels[destination] +
-        '</button>'
-      : ''
-  }));
-  const moves = [...contacts, ...missions, ...suggestions];
-  let available = moves.filter(move => !drawnMoves.has(move.key));
-  if (!available.length) {
-    const last = [...drawnMoves].at(-1);
-    drawnMoves.clear();
-    available = moves.length > 1 ? moves.filter(move => move.key !== last) : moves;
-  }
-  const move = available[Math.floor(Math.random() * available.length)];
-  drawnMoves.add(move.key);
-  modal(
-    'Twój wylosowany ruch',
-    '<h3>' +
-      esc(move.title) +
-      '</h3><p class="subtitle">' +
-      esc(move.detail) +
-      '</p><div class="row wrap">' +
-      move.actions +
-      '<button class="btn ghost" data-action="draw-move">Losuj jeszcze raz</button></div>'
-  );
-}
-function dashboardView() {
-  const due = C.dueLeads(state);
-  return (
-    (notice ? '<div class="notice">' + esc(notice) + '</div>' : '') +
-    officeHeader(
-      'Pulpit agenta',
-      'Klienci, nieruchomości i oferty w jednym miejscu.',
-      '<button class="btn gold" data-tab="pipeline">' +
-        icon('users') +
-        'Otwórz CRM</button>' +
-        '<button class="btn ghost" data-action="crm-offer-pick">' +
-        icon('plus') +
-        'Nowa oferta</button>',
-      state.settings.agency
-    ) +
-    '<section class="office-metrics" aria-labelledby="office-metrics-title"><h2 id="office-metrics-title">Aktywność biura</h2>' +
-    kpis() +
-    '</section>' +
-    '<div class="office-grid"><div class="office-column">' +
-    '<section class="panel office-followups"><div class="section-head"><h2>Do oddzwonienia</h2></div><div class="next-list">' +
-    (due.length
-      ? due.slice(0, 4).map(nextRow).join('')
-      : empty(
-          'Brak zaplanowanych telefonów.',
-          'Zaplanuj oddzwonienie w karcie klienta.',
-          'lead-add',
-          'Dodaj kontakt',
-          'phone'
-        )) +
-    '</div></section>' +
-    '<section class="panel office-shortcuts"><h2>Szybkie działania</h2><div class="dashboard-actions">' +
-    '<button class="btn ghost" data-action="log-call">' +
-    icon('phone') +
-    'Zapisz telefon</button>' +
-    '<button class="btn ghost" data-action="draw-move">' +
-    icon('spark') +
-    'Wylosuj działanie</button>' +
-    '<button class="btn ghost" data-action="focus">' +
-    icon('clock') +
-    'Blok akwizycji</button>' +
-    '<button class="btn ghost" data-action="log">' +
-    icon('plus') +
-    'Inne działanie</button></div></section></div>' +
-    '<aside class="office-column" aria-label="Pogoda i postęp"><section class="panel dashboard-weather" id="dashboard-weather" aria-label="Data i pogoda"></section>' +
-    profile() +
-    '</aside></div>'
   );
 }
 function leadCard(lead) {
@@ -604,7 +171,6 @@ function pipelineView() {
   const workspace =
     heading('CRM nieruchomości', 'Sprawy klientów, terminy kontaktu i oferty.') +
     '<div class="crm-workspace-bar">' +
-    (office() ? '' : crmTabs(crmView)) +
     '<button class="btn gold" data-action="' +
     (showingOffers ? 'crm-offer-pick' : 'lead-add') +
     '">' +
@@ -695,305 +261,6 @@ function pipelineView() {
       : '<section class="panel crm-empty"><h2>Brak kontaktów w tym widoku</h2><p class="subtitle">Dodaj lead lub zmień filtr.</p></section>')
   );
 }
-function taskCard(t) {
-  const done = C.taskDone(state, t, today()),
-    progress = C.taskProgress(state, t, today());
-  return (
-    '<article class="task ' +
-    (done ? 'done' : '') +
-    '"><button class="check" data-action="' +
-    (done ? 'task-undo' : 'task-complete') +
-    '" data-id="' +
-    esc(t.id) +
-    '" aria-label="' +
-    esc((done ? 'Cofnij: ' : 'Ukończ: ') + t.title) +
-    '" ' +
-    (!C.taskAvailable(t, today()) ? 'disabled' : '') +
-    '>' +
-    (done ? '✓' : '') +
-    '</button><div class="task-body"><h3 class="task-name">' +
-    esc(t.title) +
-    '</h3><p class="task-meta">+' +
-    C.TASK_REWARDS[t.tier].xp +
-    ' XP · +' +
-    C.TASK_REWARDS[t.tier].coins +
-    ' żetonów' +
-    (t.repeat === 'daily' ? ' · codziennie' : '') +
-    ' · ' +
-    dateLabel(t.date) +
-    '</p>' +
-    (t.steps.length
-      ? '<div class="task-steps">' +
-        t.steps
-          .map(
-            (x, i) =>
-              '<label class="task-step"><input type="checkbox" data-task="' +
-              esc(t.id) +
-              '" data-step="' +
-              i +
-              '" ' +
-              (progress.some(r => r.step === i) ? 'checked disabled' : '') +
-              ' ' +
-              (!C.taskAvailable(t, today()) ? 'disabled' : '') +
-              '><span>' +
-              esc(x) +
-              '</span></label>'
-          )
-          .join('') +
-        '</div>'
-      : '') +
-    '</div><button class="icon-btn" data-action="task-edit" data-id="' +
-    esc(t.id) +
-    '" aria-label="Edytuj misję">⋯</button></article>'
-  );
-}
-function missionsView() {
-  let tasks = state.tasks.filter(t => (taskFilter === 'archive' ? t.archived : !t.archived));
-  if (taskFilter === 'active') tasks = tasks.filter(t => !C.taskDone(state, t, today()));
-  if (taskFilter === 'done') tasks = tasks.filter(t => C.taskDone(state, t, today()));
-  return (
-    heading('Misje', 'Zadania i cele na dziś.', 'task-add', 'Dodaj misję') +
-    '<div class="dashboard"><div class="stack">' +
-    challengesPanel() +
-    '<section class="panel"><div class="toolbar"><h2>Twoje misje</h2><div class="filters">' +
-    [
-      ['active', 'W toku'],
-      ['done', 'Zrobione'],
-      ['archive', 'Archiwum']
-    ]
-      .map(
-        ([v, l]) =>
-          '<button class="filter ' +
-          (taskFilter === v ? 'active' : '') +
-          '" data-task-filter="' +
-          v +
-          '">' +
-          l +
-          '</button>'
-      )
-      .join('') +
-    '</div></div><div class="task-list">' +
-    (tasks.length
-      ? tasks.map(taskCard).join('')
-      : empty(
-          'Jedna konkretna rzecz na początek.',
-          'Podziel większe zadanie na małe kroki.',
-          'task-add',
-          'Dodaj misję'
-        )) +
-    '</div></section></div><div class="stack"><section class="panel"><div class="eyebrow">GOTOWE PUNKTY STARTOWE</div><h2>Nie zaczynaj od pustej kartki.</h2><p class="subtitle">Dodaj misję, a potem dopasuj ją do swojej oferty.</p>' +
-    [
-      ['offer', 'Przygotować ofertę nieruchomości'],
-      ['visit', 'Przygotować prezentację'],
-      ['follow', 'Uporządkować follow-upy']
-    ]
-      .map(
-        ([id, title]) =>
-          '<button class="btn ghost" style="width:100%;margin-top:12px" data-action="template" data-id="' +
-          id +
-          '">' +
-          title +
-          ' ↗</button>'
-      )
-      .join('') +
-    '</section><div class="coach"><div class="eyebrow">JEDNA ZASADA</div><p>Telefon i spotkanie zapisuj w działaniach. Misje zostaw na pozostałą pracę — dzięki temu statystyki pokazują to, co faktycznie zrobiłeś.</p></div></div></div>'
-  );
-}
-function empireView() {
-  return (
-    heading('Imperium', 'Rozbudowa biura i osiągnięcia.', null) +
-    '<section class="panel empire-hero"><div><div class="eyebrow">TWOJE IMPERIUM / ' +
-    esc(state.settings.agency) +
-    '</div><h2 style="font-family:Georgia,serif;font-size:29px;font-weight:400">Własny adres.<br>Własne zasady.</h2><p class="subtitle">◇ ' +
-    number(C.balance(state).influence) +
-    ' wpływu do wykorzystania</p></div>' +
-    city() +
-    '</section><div class="rooms">' +
-    C.BUILDINGS.map(b => {
-      const l = state.buildings[b.id],
-        cost = C.upgradeCost(state, b.id);
-      return (
-        '<section class="panel room" data-level="' +
-        l +
-        '"><div class="eyebrow">' +
-        ['OD CZEGOŚ SIĘ ZACZYNA', 'PIERWSZY ADRES', 'CORAZ WIĘKSZY ZASIĘG', 'PEŁEN POTENCJAŁ'][l] +
-        '</div><div class="room-icon">' +
-        icon(b.icon) +
-        '</div><h2>' +
-        b.name +
-        '</h2><div class="room-level" aria-label="Poziom ' +
-        l +
-        ' z 3">' +
-        [1, 2, 3].map(i => '<span class="' + (l >= i ? 'on' : '') + '"></span>').join('') +
-        '</div><p>' +
-        b.desc +
-        '</p><button class="btn ghost" data-action="upgrade" data-id="' +
-        b.id +
-        '" ' +
-        (cost === null || C.balance(state).influence < cost ? 'disabled' : '') +
-        '>' +
-        (cost === null ? '✓ Maksymalny poziom' : (l ? 'Rozbuduj' : 'Otwórz') + ' · ◇ ' + cost) +
-        '</button></section>'
-      );
-    }).join('') +
-    '</div><div class="badges">' +
-    C.badges(state)
-      .map(
-        b =>
-          '<div class="badge ' +
-          (b.unlocked ? 'unlocked' : '') +
-          '">' +
-          icon(b.icon) +
-          '<strong>' +
-          b.title +
-          '</strong><p>' +
-          b.desc +
-          '</p></div>'
-      )
-      .join('') +
-    '</div>'
-  );
-}
-function rewardsView() {
-  return (
-    heading('Nagrody', 'Twoje nagrody i saldo żetonów.', 'reward-add', 'Dodaj nagrodę') +
-    '<div class="toolbar"><span class="btn ghost">' +
-    icon('coin') +
-    number(C.balance(state).coins) +
-    ' żetonów</span><span class="tiny muted">Nagrody wybierasz sam.</span></div><div class="rewards-grid">' +
-    state.rewards
-      .filter(r => !r.archived)
-      .map(
-        (r, i) =>
-          '<section class="panel reward"><button class="icon-btn" data-action="reward-edit" data-id="' +
-          esc(r.id) +
-          '" aria-label="Edytuj nagrodę">⋯</button><div class="reward-art">' +
-          icon(['gift', 'spark', 'trophy'][i % 3]) +
-          '</div><h3>' +
-          esc(r.title) +
-          '</h3><div class="row between"><span class="tiny" style="color:var(--gold)">◈ ' +
-          r.cost +
-          ' żetonów</span><button class="btn small ghost" data-action="redeem" data-id="' +
-          esc(r.id) +
-          '" ' +
-          (C.balance(state).coins < r.cost ? 'disabled' : '') +
-          '>Odbierz ↗</button></div></section>'
-      )
-      .join('') +
-    '</div>'
-  );
-}
-function progressView() {
-  const week = C.totals(state, C.offsetDay(today(), -6), today()),
-    days = Array.from({ length: 7 }, (_, i) => C.offsetDay(today(), i - 6)),
-    counts = days.map(d => state.activities.filter(a => !a.voided && a.day === d).length),
-    max = Math.max(1, ...counts);
-  const history = [
-    ...state.activities.map(a => ({ ...a, kind: 'activity' })),
-    ...state.purchases.map(p => ({ ...p, kind: 'purchase' })),
-    ...state.upgrades.map(u => ({ ...u, kind: 'upgrade' })),
-    ...state.claims.map(c => ({ ...c, kind: 'bonus' }))
-  ]
-    .sort((a, b) => b.time - a.time)
-    .slice(0, 100);
-  return (
-    heading('Postęp', 'Aktywność i historia transakcji.', null) +
-    '<div class="dashboard"><section class="panel"><div class="section-head"><h2>Ruch z ostatnich 7 dni</h2><span class="tiny muted">' +
-    counts.reduce((a, b) => a + b, 0) +
-    ' działań</span></div><div class="chart" role="img" aria-label="' +
-    esc(days.map((d, i) => d + ': ' + counts[i] + ' działań').join(', ')) +
-    '">' +
-    days
-      .map(
-        (d, i) =>
-          '<div class="chart-col"><strong>' +
-          counts[i] +
-          '</strong><div class="chart-bar" style="height:' +
-          (counts[i] / max) * 100 +
-          'px"></div><small>' +
-          esc(new Date(d + 'T12:00:00').toLocaleDateString('pl-PL', { weekday: 'short' })) +
-          '</small></div>'
-      )
-      .join('') +
-    '</div><p class="subtitle tiny">' +
-    week.calls +
-    ' telefonów · ' +
-    week.meetings +
-    ' spotkań · ' +
-    week.mandates +
-    ' umów · ' +
-    week.sales +
-    ' transakcji</p></section>' +
-    profile() +
-    '</div><section class="panel" style="margin-top:21px"><div class="section-head"><h2>Dziennik agenta</h2><span class="tiny muted">Ostatnie 100 wpisów</span></div><div class="history">' +
-    (history.length
-      ? history
-          .map(e => {
-            const type = e.kind === 'activity' ? C.TYPES[e.type] : null;
-            return (
-              '<div class="history-row" style="' +
-              (e.voided ? 'opacity:.4' : '') +
-              '"><div class="history-icon">' +
-              icon(type?.icon || 'spark') +
-              '</div><div style="min-width:0;flex:1"><h3>' +
-              esc(
-                type
-                  ? type.label + (e.leadName ? ' · ' + e.leadName : '')
-                  : e.kind === 'purchase'
-                    ? e.title
-                    : e.kind === 'upgrade'
-                      ? 'Rozbudowa: ' + C.BUILDINGS.find(b => b.id === e.building).name
-                      : 'Bonus dzienny'
-              ) +
-              '</h3><p>' +
-              dateLabel(e.day) +
-              ' · ' +
-              esc(
-                type
-                  ? e.note ||
-                      {
-                        reached: 'Rozmowa',
-                        noanswer: 'Brak odpowiedzi',
-                        declined: 'Odmowa',
-                        done: 'Zapisane działanie'
-                      }[e.outcome]
-                  : e.kind === 'purchase'
-                    ? 'Odebrana nagroda'
-                    : e.kind === 'upgrade'
-                      ? 'Nowy poziom biura'
-                      : 'Cel wykonany'
-              ) +
-              (e.voided ? ' · COFNIĘTE' : '') +
-              '</p></div><span class="amount">' +
-              (e.type === 'sale'
-                ? money(e.commissionGrosz)
-                : type
-                  ? '+' + type.xp + ' XP'
-                  : e.kind === 'purchase'
-                    ? '−' + e.cost + ' ◈'
-                    : e.kind === 'upgrade'
-                      ? '−' + e.cost + ' ◇'
-                      : '+' + e.xp + ' XP') +
-              '</span>' +
-              (type && !e.voided
-                ? '<button class="icon-btn" data-action="activity-undo" data-id="' +
-                  esc(e.id) +
-                  '" aria-label="Cofnij wpis">↶</button>'
-                : '') +
-              '</div>'
-            );
-          })
-          .join('')
-      : empty(
-          'Pierwszy wpis czeka na Ciebie.',
-          'Zapisz działanie, a zobaczysz je tutaj.',
-          'log',
-          'Zapisz działanie',
-          'chart'
-        )) +
-    '</div></section>'
-  );
-}
 function moreView() {
   const stats = C.totals(state, today().slice(0, 7) + '-01', today());
   const p = Math.min(100, (stats.commissionGrosz / (state.settings.monthlyGoal * 100)) * 100);
@@ -1008,7 +275,7 @@ function moreView() {
     heading('Więcej', 'Narzędzia biura i ustawienia.') +
     '<div class="office-menu-grid" aria-label="Narzędzia biura">' +
     tabs
-      .slice(navCount())
+      .slice(NAV_COUNT)
       .map(
         ([id, title, symbol]) =>
           '<button class="office-menu-tile" data-tab="' +
@@ -1027,13 +294,11 @@ function moreView() {
     '<span>Ustawienia</span></button></div>' +
     (storageStatus ? '<p class="notice">' + storageStatus + '</p>' : '') +
     '<div class="office-more-grid">' +
-    (office() ? '' : profile() + challengesPanel()) +
     '<section class="panel money-panel"><div class="section-head"><h2>Prowizje miesiąca</h2>' +
     icon('chart') +
     '</div><div class="money-number">' +
     money(stats.commissionGrosz) +
     '</div><p class="money-caption">Rzeczywiste kwoty wpisane przy zamkniętych transakcjach.' +
-    (office() ? '' : ' Żetony gry nie są pieniędzmi.') +
     '</p><div class="target-line"><span>Twój cel: ' +
     money(state.settings.monthlyGoal * 100) +
     '</span><span>' +
@@ -1169,20 +434,6 @@ function clientCard(id, view = 'overview') {
       })
   );
 }
-const GAME_TABS = [
-  ['dashboard', 'Pulpit', 'grid'],
-  ['pipeline', 'CRM', 'users'],
-  ['field', 'Teren', 'phone'],
-  ['portals', 'Portale', 'building'],
-  ['more', 'Więcej', 'grid'],
-  ['missions', 'Misje', 'target'],
-  ['empire', 'Imperium', 'building'],
-  ['rewards', 'Nagrody', 'gift'],
-  ['progress', 'Postęp', 'chart'],
-  ['calendar', 'Kalendarz', 'calendar'],
-  ['reports', 'Raporty', 'chart'],
-  ['templates', 'Szablony', 'document']
-];
 const OFFICE_TABS = [
   ['today', 'Dziś', 'grid'],
   ['pipeline', 'Klienci', 'users'],
@@ -1193,20 +444,10 @@ const OFFICE_TABS = [
   ['templates', 'Szablony', 'document'],
   ['portals', 'Portale', 'building']
 ];
-const navCount = () => (office() ? 6 : 5);
-let tabs = GAME_TABS;
-// Tryb biurowy (domyślny) chowa warstwę gry. Włączasz ją w ustawieniach.
-function office() {
-  return !state.settings.game;
-}
+const NAV_COUNT = 6,
+  tabs = OFFICE_TABS;
 function resolveTab(id) {
-  const list = office() ? OFFICE_TABS : GAME_TABS;
-  if (list.some(([key]) => key === id)) return id;
-  if (id === 'offers' && !office()) {
-    crmView = 'offers';
-    return 'pipeline';
-  }
-  return office() ? 'today' : 'dashboard';
+  return tabs.some(([key]) => key === id) ? id : 'today';
 }
 function todayView() {
   const day = today();
@@ -1248,22 +489,20 @@ function officeTemplatesView() {
   );
 }
 function render() {
-  tabs = office() ? OFFICE_TABS : GAME_TABS;
   tab = resolveTab(tab);
-  if (document.body.dataset) document.body.dataset.mode = office() ? 'office' : 'game';
+  if (document.body.dataset) document.body.dataset.mode = 'office';
   if (tab === 'offers') crmView = 'offers';
-  else if (tab === 'pipeline' && office()) crmView = 'leads';
-  document.body.classList.toggle('calm', !state.settings.motion);
+  else if (tab === 'pipeline') crmView = 'leads';
   $('#nav').innerHTML = tabs
-    .slice(0, navCount())
+    .slice(0, NAV_COUNT)
     .map(
       ([id, title, i]) =>
         '<button class="nav-item ' +
-        (id === tab || (id === 'more' && tabs.slice(navCount()).some(item => item[0] === tab)) ? 'active' : '') +
+        (id === tab || (id === 'more' && tabs.slice(NAV_COUNT).some(item => item[0] === tab)) ? 'active' : '') +
         '" data-tab="' +
         id +
         '" ' +
-        (id === tab || (id === 'more' && tabs.slice(navCount()).some(item => item[0] === tab))
+        (id === tab || (id === 'more' && tabs.slice(NAV_COUNT).some(item => item[0] === tab))
           ? 'aria-current="page"'
           : '') +
         '>' +
@@ -1275,20 +514,14 @@ function render() {
     .join('');
   $('#main').setAttribute?.('data-view', tab);
   $('#main').innerHTML = {
-    field: () => heading('Teren', 'Kontakty i notatki pod ręką.'),
     portals: () => heading('Portale', 'Strona biura, Facebook i serwisy ogłoszeniowe.'),
     more: moreView,
-    dashboard: dashboardView,
     today: todayView,
     offers: pipelineView,
     calendar: officeCalendarView,
     reports: officeReportsView,
     templates: officeTemplatesView,
-    pipeline: pipelineView,
-    missions: missionsView,
-    empire: empireView,
-    rewards: rewardsView,
-    progress: progressView
+    pipeline: pipelineView
   }[tab]();
   state.lastVisit = today();
   save();
@@ -1351,7 +584,7 @@ function logForm(type = null, leadId = null) {
   if (!type) {
     modal(
       'Jaki ruch wykonałeś?',
-      '<p class="subtitle">Punkty za rzeczywistą pracę. Prowizja dopiero po wpisaniu transakcji.</p><div class="choice-grid">' +
+      '<p class="subtitle">Prowizja pojawi się dopiero po wpisaniu transakcji.</p><div class="choice-grid">' +
         Object.entries(C.TYPES)
           .map(
             ([id, t]) =>
@@ -1362,7 +595,6 @@ function logForm(type = null, leadId = null) {
               '<strong>' +
               t.label +
               '</strong>' +
-              (office() ? '' : '<small>+' + t.xp + ' XP · +' + t.coins + ' żetonów</small>') +
               '</button>'
           )
           .join('') +
@@ -1416,157 +648,26 @@ function logForm(type = null, leadId = null) {
           esc(lead?.nextAction || '') +
           '" placeholder="Np. wysłać propozycję spotkania"></label></div>'
         : '') +
-      (office()
-        ? ''
-        : '<div class="notice" style="margin-top:10px">+' +
-          t.xp +
-          ' XP · +' +
-          t.coins +
-          ' żetonów · +' +
-          t.influence +
-          ' wpływu. Wynik telefonu nie odbiera Ci punktów za próbę.</div>') +
       '<div class="form-actions"><button class="btn" type="button" data-action="close">Anuluj</button><button class="btn gold" type="submit">Zapisz wykonane działanie</button></div></form>'
-  );
-}
-function taskForm(id, template = null) {
-  const t = state.tasks.find(t => t.id === id),
-    locked = !!t?.records.length;
-  const templates = {
-      offer: {
-        title: 'Przygotować ofertę nieruchomości',
-        steps: ['Wybrać zdjęcia', 'Napisać opis', 'Sprawdzić szczegóły i opublikować'],
-        tier: 'big'
-      },
-      visit: {
-        title: 'Przygotować prezentację',
-        steps: ['Potwierdzić termin', 'Przygotować informacje o nieruchomości', 'Sprawdzić dojazd i klucze'],
-        tier: 'normal'
-      },
-      follow: {
-        title: 'Uporządkować follow-upy',
-        steps: ['Przejrzeć otwarte kontakty', 'Ustalić kolejny krok dla każdego'],
-        tier: 'normal'
-      }
-    },
-    base = t || templates[template] || {};
-  modal(
-    t ? 'Twoja misja.' : 'Jedna rzecz, którą dowieziesz.',
-    '<form id="task-form" data-id="' +
-      esc(id || '') +
-      '"><label class="field">Cel misji<input name="title" required maxlength="160" value="' +
-      esc(base.title || '') +
-      '" autofocus></label><div class="form-grid"><label class="field">Wielkość<select name="tier" ' +
-      (locked ? 'disabled' : '') +
-      '>' +
-      [
-        ['small', 'Mały krok · 15 XP'],
-        ['normal', 'Zadanie · 40 XP'],
-        ['big', 'Wyzwanie · 80 XP']
-      ]
-        .map(
-          ([v, l]) =>
-            '<option value="' + v + '" ' + ((base.tier || 'normal') === v ? 'selected' : '') + '>' + l + '</option>'
-        )
-        .join('') +
-      '</select></label><label class="field">Powtarzanie<select name="repeat" ' +
-      (locked ? 'disabled' : '') +
-      '><option value="none">Jednorazowo</option><option value="daily" ' +
-      (t?.repeat === 'daily' ? 'selected' : '') +
-      '>Codziennie</option></select></label></div><label class="field">Kiedy?<input name="date" type="date" required value="' +
-      esc(t?.date || today()) +
-      '" ' +
-      (locked ? 'disabled' : '') +
-      '></label><label class="field">Małe kroki (opcjonalnie)<textarea name="steps" maxlength="1700" ' +
-      (locked ? 'disabled' : '') +
-      ' placeholder="Jeden krok w wierszu">' +
-      esc(base.steps?.join('\n') || '') +
-      '</textarea><small>' +
-      (locked
-        ? 'Po rozpoczęciu budżet i kroki są stałe. Możesz poprawić tytuł.'
-        : 'Do 10 kroków. Łączna nagroda zostaje taka sama.') +
-      '</small></label><div class="form-actions">' +
-      (t
-        ? '<button class="btn danger" type="button" data-action="task-archive" data-id="' +
-          esc(t.id) +
-          '">' +
-          (t.archived ? 'Przywróć' : 'Archiwizuj') +
-          '</button>'
-        : '') +
-      '<button class="btn gold" type="submit">Zapisz misję</button></div></form>'
-  );
-}
-function rewardForm(id) {
-  const r = state.rewards.find(r => r.id === id);
-  modal(
-    r ? 'Twoja nagroda.' : 'Na co zbierasz?',
-    '<form id="reward-form" data-id="' +
-      esc(id || '') +
-      '"><label class="field">Nagroda<input name="title" maxlength="160" required value="' +
-      esc(r?.title || '') +
-      '" placeholder="Np. wyjście na dobrą kolację" autofocus></label><label class="field">Koszt w żetonach<input name="cost" type="number" min="1" max="100000" step="1" required value="' +
-      (r?.cost || 150) +
-      '"><small>Telefon daje 10 żetonów, spotkanie 40, pozyskanie umowy 90.</small></label><div class="form-actions">' +
-      (r
-        ? '<button class="btn danger" type="button" data-action="reward-archive" data-id="' +
-          esc(r.id) +
-          '">Usuń z oferty</button>'
-        : '') +
-      '<button class="btn gold" type="submit">Zapisz nagrodę</button></div></form>'
   );
 }
 function settings() {
   modal(
-    office() ? 'Ustawienia biura' : 'Twoje zasady gry.',
+    'Ustawienia biura',
     '<form id="settings-form"><div class="form-grid"><label class="field">Imię<input name="name" maxlength="40" value="' +
       esc(state.settings.name) +
       '"></label><label class="field">Biuro<input name="agency" maxlength="50" value="' +
       esc(state.settings.agency) +
-      '"></label></div><h3 style="margin-bottom:14px">Dzienny kontrakt</h3><div class="form-grid">' +
-      [
-        ['calls', 'Telefony', 100],
-        ['conversations', 'Rozmowy', 100],
-        ['meetings', 'Spotkania', 20]
-      ]
-        .map(
-          ([k, l, max]) =>
-            '<label class="field">' +
-            l +
-            '<input name="' +
-            k +
-            '" type="number" min="1" max="' +
-            max +
-            '" step="1" required value="' +
-            state.settings[k] +
-            '"></label>'
-        )
-        .join('') +
-      '<label class="field">Cel prowizji / miesiąc (zł)<input name="monthlyGoal" type="number" min="1" max="10000000" step="1" required value="' +
+      '"></label></div><div class="form-grid"><label class="field">Cel prowizji / miesiąc (zł)<input name="monthlyGoal" type="number" min="1" max="10000000" step="1" required value="' +
       state.settings.monthlyGoal +
       '"></label></div>' +
-      [
-        ['bold', 'Motywacja bez owijania'],
-        ['sound', 'Dźwięk po wykonaniu'],
-        ['motion', 'Delikatne animacje i celebracje'],
-        ['game', 'Tryb gry: XP, misje, nagrody i Imperium']
-      ]
-        .map(
-          ([k, l]) =>
-            '<label class="setting-line">' +
-            l +
-            '<input name="' +
-            k +
-            '" type="checkbox" ' +
-            (state.settings[k] ? 'checked' : '') +
-            '></label>'
-        )
-        .join('') +
-      '<div class="form-actions"><button class="btn gold" type="submit">Zapisz ustawienia</button></div></form><hr style="border:0;border-top:1px solid var(--line);margin:24px 0"><button class="btn ghost" data-action="notifications" style="width:100%;margin-bottom:20px">Powiadomienia i przypomnienia</button><h3>Kopia danych</h3><p class="subtitle">Kontakty i postęp są lokalne. Eksportuj kopię, zanim zmienisz urządzenie lub wyczyścisz przeglądarkę. Kopia zawiera dane CRM i linki do dokumentów. Załączone pliki pobierz osobno z kart klientów.</p><div class="row wrap" style="margin-top:14px"><button class="btn" data-action="export">↓ Pobierz kopię</button><button class="btn" data-action="import">↑ Wczytaj kopię</button>' +
+      '<div class="form-actions"><button class="btn gold" type="submit">Zapisz ustawienia</button></div></form><hr style="border:0;border-top:1px solid var(--line);margin:24px 0"><button class="btn ghost" data-action="notifications" style="width:100%;margin-bottom:20px">Powiadomienia i przypomnienia</button><h3>Kopia danych</h3><p class="subtitle">Kontakty i historia są lokalne. Eksportuj kopię, zanim zmienisz urządzenie lub wyczyścisz przeglądarkę. Kopia zawiera dane CRM i linki do dokumentów. Załączone pliki pobierz osobno z kart klientów.</p><div class="row wrap" style="margin-top:14px"><button class="btn" data-action="export">↓ Pobierz kopię</button><button class="btn" data-action="import">↑ Wczytaj kopię</button>' +
       (loadFailed ? '<button class="btn danger" data-action="raw-export">Pobierz oryginalny zapis</button>' : '') +
       '</div><input id="import-file" type="file" accept=".json,application/json" hidden><p class="subtitle tiny">Instalacja na iPhonie: Safari → Udostępnij → Do ekranu początkowego. Offline działa po pierwszym pełnym otwarciu.</p>' +
       (installPrompt
         ? '<button class="btn ghost" style="margin-top:12px" data-action="install">Zainstaluj aplikację</button>'
         : '') +
-      '<p class="subtitle tiny">Blok akwizycji nie blokuje innych aplikacji. Prowizje są Twoimi wpisami, bez integracji z bankiem lub CRM.</p>'
+      '<p class="subtitle tiny">Prowizje są Twoimi wpisami, bez integracji z bankiem lub CRM.</p>'
   );
 }
 function renderFocus() {
@@ -1685,16 +786,11 @@ document.addEventListener('click', e => {
       render();
       return;
     }
-    if (button.dataset.taskFilter) {
-      taskFilter = button.dataset.taskFilter;
-      render();
-      return;
-    }
     const action = button.dataset.action,
       id = button.dataset.id;
     if (action === 'crm-view') {
       crmView = id;
-      if (office()) tab = id === 'offers' ? 'offers' : 'pipeline';
+      tab = id === 'offers' ? 'offers' : 'pipeline';
       render();
       document.querySelector('[data-action=crm-view][aria-pressed=true]')?.focus();
       return;
@@ -1722,29 +818,6 @@ document.addEventListener('click', e => {
     switch (action) {
       case 'close':
         close();
-        break;
-      case 'draw-move':
-        drawMove();
-        break;
-      case 'draw-open':
-        if (id === 'focus') {
-          close();
-          document.querySelector('[data-action=focus]')?.click();
-          break;
-        }
-        close();
-        tab = id;
-        render();
-        $('#main').focus();
-        window.scrollTo(0, 0);
-        break;
-      case 'draw-missions':
-        close();
-        tab = 'missions';
-        taskFilter = 'active';
-        render();
-        $('#main').focus();
-        window.scrollTo(0, 0);
         break;
       case 'settings':
         settings();
@@ -1808,89 +881,10 @@ document.addEventListener('click', e => {
       case 'log-lead':
         logForm('call', id);
         break;
-      case 'claim': {
-        const reward = C.claim(state, id);
-        save();
-        render();
-        celebrate(reward);
-        break;
-      }
-      case 'task-add':
-        taskForm();
-        break;
-      case 'task-edit':
-        taskForm(id);
-        break;
-      case 'template':
-        taskForm(null, id);
-        break;
-      case 'task-complete': {
-        const reward = C.completeTask(state, id);
-        if (reward) {
-          save();
-          render();
-          celebrate(reward);
-        }
-        break;
-      }
-      case 'task-undo':
-        C.undoTask(state, id);
-        save();
-        render();
-        toast('Cofnięto wykonanie i jego nagrody.');
-        break;
-      case 'task-archive': {
-        const t = state.tasks.find(t => t.id === id);
-        t.archived = !t.archived;
-        save();
-        close();
-        render();
-        break;
-      }
-      case 'upgrade':
-        C.upgrade(state, id);
-        save();
-        render();
-        celebrate();
-        break;
-      case 'reward-add':
-        rewardForm();
-        break;
-      case 'reward-edit':
-        rewardForm(id);
-        break;
-      case 'reward-archive':
-        state.rewards.find(r => r.id === id).archived = true;
-        save();
-        close();
-        render();
-        break;
-      case 'redeem': {
-        const r = state.rewards.find(r => r.id === id);
-        modal(
-          'Czas na coś dobrego.',
-          '<p class="subtitle">' +
-            esc(r.title) +
-            ' · ' +
-            r.cost +
-            ' żetonów</p><div class="form-actions"><button class="btn" data-action="close">Jeszcze zbieram</button><button class="btn gold" data-action="redeem-confirm" data-id="' +
-            esc(id) +
-            '">Odbieram nagrodę</button></div>'
-        );
-        break;
-      }
-      case 'redeem-confirm': {
-        const p = C.redeem(state, id);
-        save();
-        close();
-        render();
-        toast('Twoja nagroda: ' + p.title + '. Korzystaj!');
-        break;
-      }
       case 'activity-undo':
         modal(
           'Cofnąć ten wpis?',
-          '<p class="subtitle">Odwrócimy punkty i wpisaną prowizję. Etap kontaktu pozostanie do ręcznej korekty. Odebrany bonus dzienny lub wydane nagrody mogą uniemożliwić cofnięcie.</p><div class="form-actions"><button class="btn" data-action="close">Anuluj</button><button class="btn ghost" data-action="activity-undo-confirm" data-id="' +
+          '<p class="subtitle">Wpis i wpisana prowizja znikną z raportów. Etap kontaktu pozostanie do ręcznej korekty.</p><div class="form-actions"><button class="btn" data-action="close">Anuluj</button><button class="btn ghost" data-action="activity-undo-confirm" data-id="' +
             esc(id) +
             '">Cofnij wpis</button></div>'
         );
@@ -1953,23 +947,23 @@ document.addEventListener('click', e => {
         toast('Blok zakończony. Zapisz działania, których jeszcze nie dodałeś.');
         break;
       case 'export':
-        download(JSON.stringify(state, null, 2), 'agent-empire-' + today() + '.json');
+        download(JSON.stringify(state, null, 2), 'atria-crm-kopia-' + today() + '.json');
         break;
       case 'raw-export':
-        download(rawBackup(), 'agent-empire-oryginalny-zapis.json');
+        download(rawBackup(), 'atria-crm-oryginalny-zapis.json');
         break;
       case 'import':
         $('#import-file').click();
         break;
       case 'import-confirm':
         if (pendingImport) {
-          download(rawBackup(), 'agent-empire-przed-importem-' + today() + '.json');
+          download(rawBackup(), 'atria-crm-przed-importem-' + today() + '.json');
           localStorage.setItem(KEY, JSON.stringify(pendingImport));
           state = pendingImport;
           pendingImport = null;
           loadFailed = false;
           saveFailed = false;
-          notice = 'Kopia wczytana. Wracasz na swój teren.';
+          notice = 'Kopia wczytana.';
           close();
           render();
           toast('Dane przywrócone.');
@@ -2006,15 +1000,6 @@ document.addEventListener('change', e => {
     render();
     document.querySelector('[name=offer-status-filter]')?.focus();
   }
-  if (e.target.matches('[data-step]'))
-    act(() => {
-      const reward = C.completeTask(state, e.target.dataset.task, today(), Date.now(), Number(e.target.dataset.step));
-      if (reward) {
-        save();
-        render();
-        celebrate(reward);
-      }
-    });
   if (e.target.id === 'import-file') {
     const file = e.target.files[0];
     if (!file) return;
@@ -2026,7 +1011,7 @@ document.addEventListener('change', e => {
       .text()
       .then(raw =>
         act(() => {
-          pendingImport = C.validate(JSON.parse(raw));
+          pendingImport = C.normalize(C.validate(JSON.parse(raw)));
           modal(
             'Wczytać tę kopię?',
             '<p class="subtitle">Zastąpi aktualne dane: ' +
@@ -2072,7 +1057,7 @@ document.addEventListener('submit', e => {
       });
     return;
   }
-  if (!['lead-form', 'activity-form', 'task-form', 'reward-form', 'settings-form'].includes(e.target.id)) return;
+  if (!['lead-form', 'activity-form', 'settings-form'].includes(e.target.id)) return;
   e.preventDefault();
   act(() => {
     const form = e.target,
@@ -2116,40 +1101,8 @@ document.addEventListener('submit', e => {
         save();
         close();
         render();
-        celebrate(C.TYPES[a.type]);
+        toast('Zapisano w historii.');
       }
-    }
-    if (form.id === 'task-form') {
-      const old = state.tasks.find(t => t.id === form.dataset.id),
-        locked = !!old?.records.length,
-        t = C.makeTask({
-          ...values,
-          steps: locked ? old.steps : String(values.steps || '').split('\n'),
-          tier: locked ? old.tier : values.tier,
-          date: locked ? old.date : values.date,
-          repeat: locked ? old.repeat : values.repeat
-        });
-      if (old) Object.assign(old, t, { id: old.id, records: old.records, archived: old.archived });
-      else state.tasks.push(t);
-      save();
-      close();
-      render();
-      toast('Misja gotowa. Teraz pierwszy krok.');
-    }
-    if (form.id === 'reward-form') {
-      const title = String(values.title || '')
-          .trim()
-          .slice(0, 160),
-        cost = Number(values.cost);
-      if (!title || !Number.isSafeInteger(cost) || cost < 1 || cost > 100000)
-        throw Error('Podaj nazwę i koszt od 1 do 100 000 żetonów.');
-      const r = state.rewards.find(r => r.id === form.dataset.id);
-      if (r) Object.assign(r, { title, cost });
-      else state.rewards.push({ id: C.uid(), title, cost, archived: false });
-      save();
-      close();
-      render();
-      toast('Nagroda zapisana.');
     }
     if (form.id === 'settings-form') {
       const next = {
@@ -2159,21 +1112,14 @@ document.addEventListener('submit', e => {
         agency: String(values.agency || '')
           .trim()
           .slice(0, 50),
-        calls: Number(values.calls),
-        conversations: Number(values.conversations),
-        meetings: Number(values.meetings),
-        monthlyGoal: Number(values.monthlyGoal),
-        bold: data.has('bold'),
-        sound: data.has('sound'),
-        motion: data.has('motion'),
-        game: data.has('game')
+        monthlyGoal: Number(values.monthlyGoal)
       };
       C.validate({ ...state, settings: next });
       state.settings = next;
       save();
       close();
       render();
-      toast(office() ? 'Ustawienia zapisane.' : 'Zasady zapisane. Gramy dalej.');
+      toast('Ustawienia zapisane.');
     }
   });
 });
@@ -2192,10 +1138,10 @@ window.addEventListener('beforeinstallprompt', e => {
 window.addEventListener('storage', e => {
   if (e.key === KEY && e.newValue)
     act(() => {
-      state = C.validate(JSON.parse(e.newValue));
+      state = C.normalize(C.validate(JSON.parse(e.newValue)));
       close();
       render();
-      toast('Postęp odświeżony z drugiej karty.');
+      toast('Dane odświeżone z drugiej karty.');
     });
 });
 let lastDay = today();
@@ -2237,28 +1183,3 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:')
         );
     })
     .catch(() => toast('Tryb offline chwilowo niedostępny. Zapis lokalny nadal działa.'));
-
-// Shared add-ons use the existing validator and persistence path.
-document.addEventListener('companion-state', e => {
-  const q = e.detail;
-  if (q.action === 'read') {
-    q.result = structuredClone(state);
-    return;
-  }
-  try {
-    if (loadFailed) throw Error('Najpierw odzyskaj oryginalny zapis w ustawieniach.');
-    const before = state,
-      next = structuredClone(state);
-    q.update(next);
-    C.validate(next);
-    state = next;
-    if (!save()) {
-      state = before;
-      throw Error('Nie udało się zapisać zmiany.');
-    }
-    render();
-    q.result = true;
-  } catch (err) {
-    q.error = err.message;
-  }
-});

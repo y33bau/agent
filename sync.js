@@ -1,8 +1,7 @@
 import * as C from './core.js';
 import { authToken, seal, unseal } from './sync-crypto.js';
-const APP = document.documentElement.dataset.product === 'adhd' ? 'adhd' : 'agent',
-  STATE = APP === 'adhd' ? 'synapse_v2' : 'agent_empire_v2',
-  EXTRA = APP + '_companion_v1',
+const APP = 'agent',
+  STATE = 'agent_empire_v2',
   CONFIG = APP + '_sync_v1',
   URL_BASE = 'https://wellbeing-sync.ad-szelag.workers.dev';
 let config;
@@ -18,13 +17,7 @@ let busy = false,
 function snapshot() {
   const raw = localStorage.getItem(STATE);
   if (!raw) throw Error('Najpierw otwórz aplikację.');
-  C.validate(JSON.parse(raw));
-  return {
-    version: 1,
-    app: APP,
-    state: JSON.parse(raw),
-    extra: JSON.parse(localStorage.getItem(EXTRA) || '{"notes":[],"visits":[]}')
-  };
+  return { version: 1, app: APP, state: C.normalize(C.validate(JSON.parse(raw))) };
 }
 // Keep only a SHA-256 of the last synced snapshot: a full copy doubled the localStorage usage.
 const fingerprint = async s =>
@@ -40,9 +33,8 @@ async function encrypt(s) {
 async function decrypt(e) {
   const s = await unseal(e, config.code);
   if (s.app !== APP || s.version !== 1) throw Error('Nieprawidłowy zapis synchronizacji.');
-  C.validate(s.state);
-  if (!Array.isArray(s.extra?.notes) || !Array.isArray(s.extra?.visits)) throw Error('Nieprawidłowe dane dodatków.');
-  return s;
+  // Snapshots from older versions may still carry removed fields (game layer, companion notes).
+  return { version: 1, app: APP, state: C.normalize(C.validate(s.state)) };
 }
 async function request(method = 'GET', body) {
   const auth = await authToken(config.code);
@@ -121,7 +113,7 @@ function mount() {
   section.id = 'sync-settings';
   section.style.cssText = 'margin-top:20px;padding-top:20px;border-top:1px solid #ffffff25';
   section.innerHTML =
-    '<h3>Telefon ↔ komputer</h3><p class="subtitle subtext">Szyfrowana synchronizacja zadań, postępu, kontaktów, parkingu myśli i odkryć. Zdjęcia i pliki audio pozostają na urządzeniu. Kod parowania działa w obu aplikacjach — wpisz ten sam na drugim urządzeniu.</p><p data-sync-status role="status"></p><div class="life-actions row wrap"><button type="button" class="btn" data-sync="new">Utwórz kod parowania</button><button type="button" class="btn" data-sync="pair">Wpisz kod z drugiego urządzenia</button><button type="button" class="btn" data-sync="check">Synchronizuj teraz</button><button type="button" class="btn" data-sync="code">Pokaż mój kod</button><button type="button" class="btn" data-sync="disconnect">Odłącz to urządzenie</button></div><div data-sync-remote hidden><p class="subtitle subtext">Są różne wersje danych. Przed zastąpieniem zapisu zachowamy lokalną kopię. Pobranie wersji z chmury odświeży aplikację — najpierw zapisz formularze.</p><button type="button" class="btn" data-sync="pull">Użyj wersji z chmury</button><button type="button" class="btn" data-sync="push">Zachowaj moją wersję</button></div><button type="button" class="btn text" data-sync="backups">Pobierz kopie sprzed synchronizacji</button>';
+    '<h3>Telefon ↔ komputer</h3><p class="subtitle subtext">Szyfrowana synchronizacja klientów, ofert, prezentacji i raportów. Pliki załączników pozostają na urządzeniu. Kod parowania działa w obu aplikacjach — wpisz ten sam na drugim urządzeniu.</p><p data-sync-status role="status"></p><div class="life-actions row wrap"><button type="button" class="btn" data-sync="new">Utwórz kod parowania</button><button type="button" class="btn" data-sync="pair">Wpisz kod z drugiego urządzenia</button><button type="button" class="btn" data-sync="check">Synchronizuj teraz</button><button type="button" class="btn" data-sync="code">Pokaż mój kod</button><button type="button" class="btn" data-sync="disconnect">Odłącz to urządzenie</button></div><div data-sync-remote hidden><p class="subtitle subtext">Są różne wersje danych. Przed zastąpieniem zapisu zachowamy lokalną kopię. Pobranie wersji z chmury odświeży aplikację — najpierw zapisz formularze.</p><button type="button" class="btn" data-sync="pull">Użyj wersji z chmury</button><button type="button" class="btn" data-sync="push">Zachowaj moją wersję</button></div><button type="button" class="btn text" data-sync="backups">Pobierz kopie sprzed synchronizacji</button>';
   form.after(section);
   display();
 }
@@ -224,7 +216,6 @@ document.addEventListener('click', async e => {
     if (a === 'pull' && pending) {
       backup();
       localStorage.setItem(STATE, JSON.stringify(pending.snapshot.state));
-      localStorage.setItem(EXTRA, JSON.stringify(pending.snapshot.extra));
       config.revision = pending.remote.revision;
       config.baseline = await fingerprint(pending.snapshot);
       remember();
@@ -268,7 +259,6 @@ function schedule() {
   debounce = setTimeout(sync, 2500);
 }
 document.addEventListener('app-progress', schedule);
-document.addEventListener('companion-progress', schedule);
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) sync();
 });

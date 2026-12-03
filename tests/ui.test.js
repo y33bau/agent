@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import * as C from '../core.js';
 import { crmData } from '../crm-core.js';
-import { clientSections, crmTabs, offersView } from '../crm-ui.js';
+import { clientSections, offersView } from '../crm-ui.js';
 import { createCrmActions } from '../crm-actions.js';
 import * as OUI from '../office-ui.js';
 import { createOfficeActions } from '../office-actions.js';
@@ -47,7 +47,6 @@ function boot(initial = {}) {
     C,
     crmData,
     clientSections,
-    crmTabs,
     offersView,
     createCrmActions,
     ...OUI,
@@ -64,7 +63,7 @@ function boot(initial = {}) {
   });
   vm.runInContext(
     source +
-      '\n;globalThis.api={getState:()=>state,dashboardView,pipelineView,missionsView,empireView,rewardsView,progressView,leadForm,taskForm,logForm,settings};',
+      '\n;globalThis.api={getState:()=>state,todayView,pipelineView,moreView,officeCalendarView,officeReportsView,officeTemplatesView,leadForm,logForm,settings};',
     context
   );
   return { api: context.api, nodes, items };
@@ -72,18 +71,23 @@ function boot(initial = {}) {
 test('fresh startup renders useful zero-state and saves a valid state', () => {
   const { nodes, items } = boot();
   assert.match(nodes.get('#main').innerHTML, /dashboard-weather/);
+  assert.doesNotMatch(nodes.get('#nav').innerHTML, /Teren|Misje|Imperium|Nagrody/);
   C.validate(JSON.parse(items.get('agent_empire_v2')));
 });
-test('every view renders with real activities and partial tasks', () => {
+test('every view renders with real activities', () => {
   const s = C.fresh(),
     l = C.makeLead({ name: 'Kontakt testowy' });
   s.leads.push(l);
   C.logActivity(s, { type: 'call', leadId: l.id, outcome: 'reached' });
-  const t = C.makeTask({ title: 'Oferta', steps: ['Foto', 'Opis'] });
-  s.tasks.push(t);
-  C.completeTask(s, t.id, C.dayKey(), Date.now(), 0);
   const { api } = boot({ agent_empire_v2: JSON.stringify(s) });
-  for (const name of ['dashboardView', 'pipelineView', 'missionsView', 'empireView', 'rewardsView', 'progressView'])
+  for (const name of [
+    'todayView',
+    'pipelineView',
+    'moreView',
+    'officeCalendarView',
+    'officeReportsView',
+    'officeTemplatesView'
+  ])
     assert.ok(api[name]().length > 100, name);
 });
 test('contact names and notes are escaped in pipeline and forms', () => {
@@ -101,15 +105,35 @@ test('corrupt stored data remains untouched', () => {
   assert.equal(items.get('agent_empire_v2'), 'BROKEN');
   assert.match(nodes.get('#main').innerHTML, /Oryginalny zapis/);
 });
-test('legacy storage is preserved after migration', () => {
-  const old = JSON.stringify({ xp: 40, gold: 1450 });
-  const { api, items } = boot({
-    realestate_agent: old,
-    realestate_quests: JSON.stringify([{ title: 'Stary cel', xp: 30 }])
+test('settings offer no game options', () => {
+  const { api, nodes } = boot();
+  api.settings();
+  const html = nodes.get('#modal-content').innerHTML;
+  assert.match(html, /monthlyGoal/);
+  assert.doesNotMatch(html, /XP|żeton|Tryb gry|Dzienny kontrakt|name="game"/);
+});
+test('data saved by the game version loads without its game fields', () => {
+  const s = C.fresh(),
+    l = C.makeLead({ name: 'Kontakt testowy' });
+  s.leads.push(l);
+  C.logActivity(s, { type: 'sale', leadId: l.id, commission: 1000 });
+  Object.assign(s, {
+    tasks: [],
+    claims: [],
+    purchases: [],
+    rewards: [],
+    upgrades: [],
+    buildings: {},
+    legacy: { xp: 1, coins: 2 }
   });
-  assert.equal(items.get('realestate_agent'), old);
-  assert.equal(C.balance(api.getState()).coins, 1450);
-  assert.equal(C.totals(api.getState(), C.dayKey()).commissionGrosz, 0);
+  Object.assign(s.settings, { calls: 5, game: true });
+  const { api, items } = boot({ agent_empire_v2: JSON.stringify(s) });
+  const saved = JSON.parse(items.get('agent_empire_v2'));
+  assert.equal(saved.leads.length, 1);
+  for (const key of ['tasks', 'claims', 'purchases', 'rewards', 'upgrades', 'buildings', 'legacy'])
+    assert.equal(key in saved, false, key);
+  assert.equal('game' in saved.settings, false);
+  assert.equal(C.totals(api.getState(), C.dayKey()).commissionGrosz, 100000);
 });
 test('active acquisition timer appears after reopening', () => {
   const s = C.fresh();
