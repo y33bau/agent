@@ -6,6 +6,7 @@ import * as C from '../core.js';
 import { crmData } from '../crm-core.js';
 import { clientSections, offersView } from '../crm-ui.js';
 import { createCrmActions } from '../crm-actions.js';
+import { decryptBackup, isEncryptedBackup } from '../backup-core.js';
 import * as OUI from '../office-ui.js';
 import { createOfficeActions } from '../office-actions.js';
 const source = readFileSync(new URL('../app.js', import.meta.url), 'utf8').replace(/^import[^;]*;$/gm, '');
@@ -49,6 +50,8 @@ function boot(initial = {}) {
     clientSections,
     offersView,
     createCrmActions,
+    decryptBackup,
+    isEncryptedBackup,
     ...OUI,
     createOfficeActions,
     document,

@@ -1,5 +1,6 @@
 import * as C from './core.js';
 import { crmData } from './crm-core.js';
+import { decryptBackup, isEncryptedBackup } from './backup-core.js';
 import { clientSections, offersView } from './crm-ui.js';
 import { createCrmActions } from './crm-actions.js';
 import {
@@ -661,7 +662,7 @@ function settings() {
       '"></label></div><div class="form-grid"><label class="field">Cel prowizji / miesiąc (zł)<input name="monthlyGoal" type="number" min="1" max="10000000" step="1" required value="' +
       state.settings.monthlyGoal +
       '"></label></div>' +
-      '<div class="form-actions"><button class="btn gold" type="submit">Zapisz ustawienia</button></div></form><hr style="border:0;border-top:1px solid var(--line);margin:24px 0"><button class="btn ghost" data-action="notifications" style="width:100%;margin-bottom:20px">Powiadomienia i przypomnienia</button><h3>Kopia danych</h3><p class="subtitle">Kontakty i historia są lokalne. Eksportuj kopię, zanim zmienisz urządzenie lub wyczyścisz przeglądarkę. Kopia zawiera dane CRM i linki do dokumentów. Załączone pliki pobierz osobno z kart klientów.</p><div class="row wrap" style="margin-top:14px"><button class="btn" data-action="export">↓ Pobierz kopię</button><button class="btn" data-action="import">↑ Wczytaj kopię</button>' +
+      '<div class="form-actions"><button class="btn gold" type="submit">Zapisz ustawienia</button></div></form><hr style="border:0;border-top:1px solid var(--line);margin:24px 0"><button class="btn ghost" data-action="notifications" style="width:100%;margin-bottom:20px">Powiadomienia i przypomnienia</button><h3>Kopia danych</h3><p class="subtitle">Kontakty i historia są lokalne. Eksportuj kopię, zanim zmienisz urządzenie lub wyczyścisz przeglądarkę. Kopia zawiera dane CRM i linki do dokumentów. Załączone pliki pobierz osobno z kart klientów.</p><div class="row wrap" style="margin-top:14px"><button class="btn" data-action="export">↓ Pobierz kopię (bez hasła)</button><button class="btn" data-action="import">↑ Wczytaj kopię</button>' +
       (loadFailed ? '<button class="btn danger" data-action="raw-export">Pobierz oryginalny zapis</button>' : '') +
       '</div><input id="import-file" type="file" accept=".json,application/json" hidden><p class="subtitle tiny">Instalacja na iPhonie: Safari → Udostępnij → Do ekranu początkowego. Offline działa po pierwszym pełnym otwarciu.</p>' +
       (installPrompt
@@ -723,6 +724,25 @@ function rawBackup() {
       null,
       2
     )
+  );
+}
+function offerImport(data) {
+  pendingImport = C.normalize(C.validate(data));
+  modal(
+    'Wczytać tę kopię?',
+    '<p class="subtitle">Zastąpi aktualne dane: ' +
+      pendingImport.leads.length +
+      ' kontaktów i ' +
+      pendingImport.activities.length +
+      ' działań. Najpierw pobierzemy obecną kopię bezpieczeństwa.</p><div class="form-actions"><button class="btn" data-action="close">Anuluj</button><button class="btn gold" data-action="import-confirm">Wczytaj kopię</button></div>'
+  );
+}
+let encryptedImport = null;
+function askImportPassword(envelope) {
+  encryptedImport = envelope;
+  modal(
+    'Kopia jest zaszyfrowana',
+    '<form id="import-password-form"><label class="field">Hasło do kopii<input name="password" type="password" autocomplete="current-password" required autofocus></label><p class="subtitle" id="import-password-error" role="alert" hidden></p><div class="form-actions"><button class="btn" type="button" data-action="close">Anuluj</button><button class="btn gold" type="submit">Odszyfruj</button></div></form>'
   );
 }
 function commitState(update) {
@@ -1007,19 +1027,14 @@ document.addEventListener('change', e => {
       toast('Kopia jest za duża. Maksymalnie 15 MB.');
       return;
     }
+    e.target.value = '';
     file
       .text()
       .then(raw =>
         act(() => {
-          pendingImport = C.normalize(C.validate(JSON.parse(raw)));
-          modal(
-            'Wczytać tę kopię?',
-            '<p class="subtitle">Zastąpi aktualne dane: ' +
-              pendingImport.leads.length +
-              ' kontaktów i ' +
-              pendingImport.activities.length +
-              ' działań. Najpierw pobierzemy obecną kopię bezpieczeństwa.</p><div class="form-actions"><button class="btn" data-action="close">Anuluj</button><button class="btn gold" data-action="import-confirm">Wczytaj kopię</button></div>'
-          );
+          const parsed = JSON.parse(raw);
+          if (isEncryptedBackup(parsed)) askImportPassword(parsed);
+          else offerImport(parsed);
         })
       )
       .catch(() => toast('Nie udało się odczytać pliku.'));
@@ -1054,6 +1069,21 @@ document.addEventListener('submit', e => {
       .finally(() => {
         delete e.target.dataset.saving;
         if (submit) submit.disabled = false;
+      });
+    return;
+  }
+  if (e.target.id === 'import-password-form') {
+    e.preventDefault();
+    const password = String(new FormData(e.target).get('password'));
+    decryptBackup(encryptedImport, password)
+      .then(text => {
+        encryptedImport = null;
+        offerImport(JSON.parse(text));
+      })
+      .catch(error => {
+        const box = $('#import-password-error');
+        box.textContent = error.message;
+        box.hidden = false;
       });
     return;
   }

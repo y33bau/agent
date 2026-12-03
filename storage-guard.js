@@ -1,5 +1,5 @@
 /* Data protection: asks the browser to keep this app's data (navigator.storage.persist)
-   and reminds about a fresh backup. Shared by agent and RPG-ADHD: keep both copies identical. */
+   and reminds about a fresh backup. The automatic folder backup (backup.js) also records its runs here. */
 const APP = document.documentElement.dataset.product === 'adhd' ? 'adhd' : 'agent';
 const KEY = APP + '_storage_guard_v1';
 const DAY = 86400000,
