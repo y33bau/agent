@@ -1,10 +1,17 @@
 {
   "name": "atria-crm",
-  "version": "2.1.0",
+  "version": "3.0.0",
   "private": true,
   "type": "module",
   "scripts": {
     "test": "node --test tests/*.test.js",
-    "check": "node --check core.js && node --check app.js && node --check sw.js && node --check notifications.js && node --check notification-core.js && for f in crm-*.js office-*.js features.js sync.js sync-crypto.js offer-ai.js companion.js companion-core.js updates.js storage-guard.js; do node --check $f || exit 1; done"
+    "check": "for f in *.js */worker.js; do node --check \"$f\" || exit 1; done",
+    "format": "prettier --write \"*.js\" \"tests/*.js\" \"e2e/*.mjs\" \"*/worker.js\"",
+    "e2e": "node e2e/smoke.mjs",
+    "format:check": "prettier --check \"*.js\" \"tests/*.js\" \"e2e/*.mjs\" \"*/worker.js\""
+  },
+  "devDependencies": {
+    "prettier": "3.8.1",
+    "playwright": "1.63.0"
   }
 }

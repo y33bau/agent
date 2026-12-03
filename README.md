@@ -15,8 +15,7 @@ CRM dla biura nieruchomości: klienci, sprawy, oferty, prezentacje, umowy pośre
 - **RODO**: daty zgód i ich podstawa, usunięcie klienta razem z jego sprawami, ofertami, dokumentami, plikami i prezentacjami.
 - **Import leadów** z CSV albo wierszy wklejonych z Excela (np. z bazy leadów z ogłoszeń). Telefony są normalizowane, duplikaty pomijane.
 - **Raporty**: lejek leadów z okresu, źródła leadów, tempo pracy, prezentacje i prowizje z 6 miesięcy.
-- **Tryb gry** (domyślnie wyłączony, w ustawieniach): XP, żetony, misje, nagrody, Imperium i Teren. Wyłączenie niczego nie usuwa z zapisanych danych.
-- Powiadomienia, szyfrowana synchronizacja, kopia danych i ochrona przed wyczyszczeniem pamięci przeglądarki.
+- Powiadomienia, szyfrowana synchronizacja z telefonem, automatyczna i szyfrowana kopia danych oraz ochrona przed wyczyszczeniem pamięci przeglądarki.
 - Brak zewnętrznych bibliotek/CDN.
 
 ## Publikacja
@@ -26,39 +25,25 @@ Adres: https://y33bau.github.io/agent/
 
 Dane są zapisane lokalnie w przeglądarce pod kluczem agent_empire_v2. Nie są wysyłane do repozytorium. Eksport zawiera kontakty, więc traktuj plik jako prywatny. Kopię wykonujesz w ustawieniach.
 
-Stare klucze realestate_agent i realestate_quests pozostają nienaruszone. Dawne gold stają się żetonami gry; nie są migrowane jako rzeczywista prowizja. Ukończone stare misje nie przyznają nagrody ponownie.
-
-## Reguły trybu gry
-
-| Działanie | XP | Żetony | Wpływ |
-| --- | ---: | ---: | ---: |
-| Telefon, niezależnie od wyniku | 15 | 10 | 1 |
-| Follow-up | 20 | 15 | 1 |
-| Spotkanie | 60 | 40 | 3 |
-| Pozyskana umowa | 120 | 90 | 5 |
-| Publikacja oferty | 70 | 50 | 3 |
-| Transakcja | 250 | 180 | 10 |
-
-Żetony nie są pieniędzmi. Kwoty transakcji wpisujesz samodzielnie; aplikacja nie łączy się z bankiem ani CRM. Zmiana etapu lejka nie daje punktów. Umowa, oferta i sprzedaż mogą być nagrodzone raz na kontakt. Kolejną nieruchomość prowadź jako osobny kontakt/sprawę.
-
-Własne misje mają stały budżet podzielony pomiędzy kroki. Po rozpoczęciu nie zmienisz budżetu, cyklu ani kroków. Podstawowe potrzeby i odpoczynek nie wymagają żetonów. Nie ma kar za przerwę lub brak aktywności.
-
-Cofnięcie wpisu odwraca nagrodę i prowizję. Nie zmienia automatycznie etapu kontaktu. Cofanie jest blokowane, jeśli spowoduje ujemne saldo albo unieważni odebrany bonus dzienny. Cel odebranego bonusu jest utrwalony i nie zmienia się przy późniejszej edycji ustawień.
-
-Timer nie blokuje aplikacji i nie nalicza punktów za sam upływ czasu. Działania zapisuj osobno.
+Klucz danych `agent_empire_v2` zostaje bez zmian, żeby wersja 3.0 otworzyła dotychczasowe dane. Pola dawnej warstwy gry (XP, żetony, misje, nagrody, Imperium, Teren) są usuwane przy wczytaniu danych, importu kopii i synchronizacji. Klienci, oferty, prezentacje, umowy i prowizje nie są ruszane. Starsze kopie JSON nadal da się wczytać.
 
 ## Uruchomienie i testy
 
 Node.js 22+, bez zależności:
 
 ~~~sh
-npm run check
-npm test
+npm ci
+npm run check         # składnia
+npm run format:check  # Prettier (npm run format poprawia)
+npm test              # testy jednostkowe
+npm run e2e           # test w przeglądarce (Playwright, wymaga: npx playwright install chromium)
 ~~~
 
-Testy obejmują rozdzielenie walut, idempotencję zapisów, cofanie, dzienne bonusy, misje, migrację, timer, walidację importu oraz generowanie widoków z atrapą DOM. Nie zastępują testów wizualnych i urządzeń.
+Testy jednostkowe obejmują logikę CRM, import i walidację danych, wczytywanie danych z wersji z grą, szyfrowanie kopii, widoki z atrapą DOM oraz zgodność wersji i listy plików offline. Test `e2e` uruchamia aplikację w Chromium: dodaje klienta, przechodzi przez widoki, wykonuje automatyczną i szyfrowaną kopię, a potem wczytuje ją z hasłem.
 
-PWA offline działa po pierwszym pełnym załadowaniu przez HTTPS. Aktualizacja service workera aktywuje się po zamknięciu starych kart. Przy zmianach zwiększ CACHE w sw.js. Dane między urządzeniami przenosi się plikiem; synchronizacji kont nie ma.
+Wersja jest w trzech miejscach: `package.json`, `CACHE` w `sw.js` i `VERSION` w `updates.js`. Test `tests/release.test.js` pilnuje, żeby były takie same, i żeby każdy plik ładowany przez aplikację był w pamięci offline.
+
+PWA offline działa po pierwszym pełnym załadowaniu przez HTTPS. Aktualizacja service workera aktywuje się po zamknięciu starych kart. Przy zmianach podnieś wersję we wszystkich trzech miejscach (patrz wyżej). Telefon i komputer łączy szyfrowana synchronizacja; nie ma kont ani pracy zespołowej.
 
 
 ## Powiadomienia (v2.1)
@@ -69,4 +54,14 @@ Prawdziwy Web Push jest obsługiwany przez service worker i panel połączenia. 
 
 ## Ochrona danych
 
-Plik `storage-guard.js` (identyczny w agent i RPG-ADHD) przy pierwszym zapisie prosi przeglądarkę o trwałe przechowywanie (`navigator.storage.persist()`). W Ustawieniach pokazuje, czy dane są chronione i kiedy pobrano ostatnią kopię. Gdy kopia jest starsza niż 7 dni, raz dziennie przypomina o niej krótkim komunikatem. Synchronizacja zapamiętuje skrót SHA-256 ostatniego stanu zamiast jego pełnej kopii, więc nie zajmuje drugi raz miejsca w localStorage.
+Plik `storage-guard.js` przy pierwszym zapisie prosi przeglądarkę o trwałe przechowywanie (`navigator.storage.persist()`). W Ustawieniach pokazuje, czy dane są chronione i kiedy pobrano ostatnią kopię. Gdy kopia jest starsza niż 7 dni, raz dziennie przypomina o niej krótkim komunikatem. Synchronizacja zapamiętuje skrót SHA-256 ostatniego stanu zamiast jego pełnej kopii, więc nie zajmuje drugi raz miejsca w localStorage.
+
+## Automatyczna kopia (v3.0)
+
+Ustawienia → Automatyczna kopia (Chrome lub Edge na komputerze). Wskaż folder, najlepiej wewnątrz OneDrive, Dysku Google albo Dropboksa, a aplikacja sama zapisze plik `atria-crm-auto-RRRR-MM-DD.json` około 20 sekund po zmianie danych, przy ukryciu okna oraz po pierwszym otwarciu danego dnia. Jeden plik na dzień, przechowywane ostatnie 14. Inne pliki w folderze nigdy nie są usuwane. Po ponownym uruchomieniu przeglądarki może być potrzebne jedno kliknięcie „Wznów kopie”, bo przeglądarka wymaga potwierdzenia dostępu do folderu.
+
+Kopie są domyślnie jawne (zawierają dane klientów). „Szyfruj kopie hasłem” włącza AES-GCM z kluczem z hasła (PBKDF2-SHA256, 250 000 iteracji). Przeglądarka zapamiętuje tylko klucz, którego nie da się odczytać, nie samo hasło. Bez hasła nie odzyskasz kopii. „Pobierz kopię zaszyfrowaną” robi to samo jednorazowo. Wczytanie zaszyfrowanego pliku (także z folderu automatycznych kopii) działa w Ustawieniach przez „Wczytaj kopię” i prosi o hasło. Aplikacja nie nadpisze kopii danymi, które sama odrzuca jako uszkodzone.
+
+## Formatowanie
+
+Kod jest formatowany Prettierem (`.prettierrc.json`). Przed commitem uruchom `npm run format`.
