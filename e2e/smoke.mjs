@@ -122,6 +122,9 @@ await page.evaluate(() => {
   state.leads = [];
   localStorage.setItem('agent_empire_v2', JSON.stringify(state));
 });
+// Forget the stand-in folder: persisting a private-file-system handle across page loads is not what this test is about.
+await page.click('[data-backup=stop]');
+await page.waitForTimeout(300);
 step = 'fresh tab';
 // A second tab instead of reload or close: tearing down a page mid-backup crashed headless Chromium in CI.
 await page.waitForTimeout(1500);
