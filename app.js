@@ -440,12 +440,12 @@ const OFFICE_TABS = [
   ['pipeline', 'Klienci', 'users'],
   ['offers', 'Oferty', 'home'],
   ['calendar', 'Kalendarz', 'calendar'],
-  ['reports', 'Raporty', 'chart'],
   ['more', 'Więcej', 'settings'],
+  ['reports', 'Raporty', 'chart'],
   ['templates', 'Szablony', 'document'],
   ['portals', 'Portale', 'building']
 ];
-const NAV_COUNT = 6,
+const NAV_COUNT = 5,
   tabs = OFFICE_TABS;
 function resolveTab(id) {
   return tabs.some(([key]) => key === id) ? id : 'today';
@@ -570,7 +570,7 @@ function leadForm(id, source) {
       caseDetailsForm(l) +
       '<label class="field">Notatka<textarea name="notes" maxlength="2000" placeholder="Co warto pamiętać przed rozmową?">' +
       esc(l?.notes || '') +
-      '</textarea><small>Dane zapisują się na urządzeniu; po włączeniu synchronizacji trafiają też do szyfrowanej chmury. Zapis etapu nie nalicza punktów ani prowizji.</small></label><div class="form-actions">' +
+      '</textarea><small>Dane zapisują się na urządzeniu; po włączeniu synchronizacji trafiają też do szyfrowanej chmury.</small></label><div class="form-actions">' +
       (l
         ? '<button class="btn danger" type="button" data-action="lead-archive" data-id="' +
           esc(l.id) +

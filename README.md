@@ -65,3 +65,7 @@ Kopie są domyślnie jawne (zawierają dane klientów). „Szyfruj kopie hasłem
 ## Formatowanie
 
 Kod jest formatowany Prettierem (`.prettierrc.json`). Przed commitem uruchom `npm run format`.
+
+## Wygląd
+
+Jasny motyw biurowy jest w `theme.css`, ładowanym po `styles.css`. Kolory zmieniasz w zmiennych na początku pliku (`--accent`, `--ink`, `--bg`). Nawigacja ma pięć pozycji (Dziś, Klienci, Oferty, Kalendarz, Więcej); Raporty, Szablony i Portale są w „Więcej”.
