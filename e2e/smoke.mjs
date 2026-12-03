@@ -29,7 +29,11 @@ await context.route('https://app.test/**', route => {
   });
 });
 await context.route(/open-meteo/, route => route.abort());
+// A spare tab keeps the headless browser alive while the main tab is replaced.
+await context.newPage();
 let page = await context.newPage();
+browser.on('disconnected', () => step !== 'done' && console.error('browser disconnected at step: ' + step));
+let step = 'start';
 const errors = [];
 const watch = target => {
   target.on('pageerror', error => errors.push(error.message));
@@ -88,6 +92,7 @@ for (const tab of ['pipeline', 'offers', 'calendar', 'reports', 'more', 'today']
 }
 
 // Automatic backup, then password protection.
+step = 'backup';
 await settings();
 await page.click('[data-backup=choose]');
 await page.waitForTimeout(800);
@@ -103,6 +108,7 @@ await page.waitForTimeout(1200);
 files = await backupFiles();
 assert.ok(files[0][1].includes('atria-crm-encrypted') && !files[0][1].includes('Zażółć'));
 
+step = 'export';
 // Encrypted export, wipe, import with a wrong and then the right password.
 const download = page.waitForEvent('download');
 await page.click('[data-backup=export-encrypted]');
@@ -116,6 +122,7 @@ await page.evaluate(() => {
   state.leads = [];
   localStorage.setItem('agent_empire_v2', JSON.stringify(state));
 });
+step = 'fresh tab';
 // A fresh tab instead of reload: the first one is closed once its pending backup write is done.
 await page.waitForTimeout(1500);
 await page.close();
@@ -124,6 +131,7 @@ watch(page);
 await page.goto('https://app.test/');
 await page.waitForSelector('#nav button');
 await settings();
+step = 'import';
 await page.setInputFiles('#import-file', file);
 await page.fill('#import-password-form input', 'zle-haslo-xx');
 await page.click('#import-password-form [type=submit]');
@@ -139,5 +147,6 @@ assert.deepEqual(
 );
 
 assert.deepEqual(errors, []);
+step = 'done';
 await browser.close();
 console.log('e2e: ok');
