@@ -29,16 +29,20 @@ await context.route('https://app.test/**', route => {
   });
 });
 await context.route(/open-meteo/, route => route.abort());
-const page = await context.newPage();
+let page = await context.newPage();
 const errors = [];
-page.on('pageerror', error => errors.push(error.message));
-page.on(
-  'console',
-  message =>
-    message.type() === 'error' && !/Failed to load resource/.test(message.text()) && errors.push(message.text())
-);
+const watch = target => {
+  target.on('pageerror', error => errors.push(error.message));
+  target.on('crash', () => errors.push('page crashed'));
+  target.on(
+    'console',
+    message =>
+      message.type() === 'error' && !/Failed to load resource/.test(message.text()) && errors.push(message.text())
+  );
+};
+watch(page);
 // Stand-in for the folder picker: a directory in the browser's private file system.
-await page.addInitScript(() => {
+await context.addInitScript(() => {
   window.showDirectoryPicker = async () => {
     const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('backups', { create: true });
     for await (const name of dir.keys()) await dir.removeEntry(name);
@@ -112,7 +116,13 @@ await page.evaluate(() => {
   state.leads = [];
   localStorage.setItem('agent_empire_v2', JSON.stringify(state));
 });
-await page.reload();
+// A fresh tab instead of reload: the first one is closed once its pending backup write is done.
+await page.waitForTimeout(1500);
+await page.close();
+page = await context.newPage();
+watch(page);
+await page.goto('https://app.test/');
+await page.waitForSelector('#nav button');
 await settings();
 await page.setInputFiles('#import-file', file);
 await page.fill('#import-password-form input', 'zle-haslo-xx');
