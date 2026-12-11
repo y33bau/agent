@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Gromnica</title>
+    <meta
+      name="claude:search"
+      content="Gromnica to mroczna platformówka 2D w stylu soulslike, inspirowana grami jak Blasphemous, w klimacie polskiego folk-horroru. Gracz prowadzi pątnika z gromnicą na kapturze, walczy mieczem z utopcami, biesami i błędnymi ognikami, paruje ciosy, robi uniki i odpoczywa przy kapliczkach. Pikselowa grafika, czarne słońce, na końcu walka z Południcą."
+    />
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #050204;
+        overflow: hidden;
+      }
+      body {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      canvas {
+        display: block;
+        outline: none;
+        image-rendering: pixelated;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="game" tabindex="0" aria-label="Gromnica: gra soulslike 2D"></canvas>
+    <script src="game.js"></script>
+  </body>
+</html>

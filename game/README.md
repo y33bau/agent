@@ -1,0 +1,26 @@
+# Gromnica
+
+Soulslike 2D w klimacie polskiego folk-horroru. Prowadzisz pątnika z gromnicą na kapturze. Wędrujesz od kapliczki do kapliczki pod czarnym słońcem, a na końcu stajesz do walki z Południcą.
+
+Otwórz `index.html` w przeglądarce. Gra nie potrzebuje budowania ani zewnętrznych plików: grafika, dźwięk i poziom powstają w kodzie (`game.js`).
+
+## Sterowanie
+
+| Akcja | Klawiatura | Gamepad |
+| --- | --- | --- |
+| Ruch | A / D, strzałki | lewa gałka, krzyżak |
+| Skok | Spacja | A |
+| Atak (combo ×3) | J, X | X |
+| Unik (nietykalność) | K, Shift, C | B, RT |
+| Parowanie | L, V | LB, RB, LT |
+| Gromnica (leczenie) | F, R | Y |
+| Modlitwa przy kapliczce | E, W | krzyżak w górę |
+| Pauza, wycisz | Esc, M | Start |
+
+## Mechaniki
+
+- Parowanie tuż przed ciosem ogłusza wroga, a następne cięcie to kontra (×3, na bossa ×2,5). Pociski ogników da się odbić.
+- Czerwona poświata zapowiada cios, którego nie da się sparować: trzeba zrobić unik.
+- Po śmierci popiół zostaje przy cieniu pątnika. Jeśli zginiesz drugi raz, zanim go odzyskasz, przepada.
+- Modlitwa przy kapliczce leczy, odnawia gromnice i przywraca wrogów. Za popiół kupisz tam ulepszenia: zdrowie, obrażenia i dodatkową gromnicę.
+- Postęp zapisuje się w przeglądarce (localStorage, klucz `gromnica_save_v1`).
