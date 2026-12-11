@@ -45,6 +45,27 @@ SPEC = {
         'anims': {'walk': [(0, 0), (1, 0)], 'scream': [(0, 1)], 'slash': [(1, 1)], 'burst': [(0, 2)],
                   'death': [(0, 2), (1, 2)]},
     },
+    # the player: Hadraen the Knight. Frames may name another sheet as
+    # (sheet, column, row); those sheets have 4 square columns.
+    'rycerz': {
+        'key': 'knight_d', 'grid': (4, 6), 'h': 40, 'faces': 1,
+        'ref': [(0, 1), (1, 1), (2, 1), (3, 1)],
+        'anims': {
+            'idle': [(0, 1), (1, 1), (2, 1), (3, 1)],
+            'run': [(0, 4), (1, 4), (2, 4), (3, 4)],
+            'jump': [(1, 4)],
+            'fall': [(3, 4)],
+            'atk1': [('knight_db', c, 0) for c in range(4)],
+            'atk2': [('knight_db', c, 1) for c in range(4)],
+            'atk3': [('knight_dc', c, 3) for c in range(4)],
+            'air': [('knight_db', c, 2) for c in range(4)],
+            'parry': [('knight_def', c, 0) for c in range(4)],
+            'roll': [('knight_dd', c, 4) for c in range(4)],
+            'hurt': [('knight_dd', 0, 5), ('knight_dd', 1, 5)],
+            'kneel': [('knight_dd', 1, 5), ('knight_dd', 2, 5)],
+            'death': [('knight_death', c, 0) for c in range(4)] + [('knight_death', c, 1) for c in range(4)],
+        },
+    },
     'strzyga2': {
         'key': 'strzyga_b', 'grid': (2, 3), 'scale_of': 'strzyga', 'faces': 1,
         'ref': [(0, 0), (1, 0)],
@@ -86,9 +107,24 @@ def main():
     frames = []  # (type, anim, index, image, ox, oy)
     scales = {}
     meta = {}
+    opened = {}
+
+    def sheet(key):
+        if key not in opened:
+            opened[key] = Image.open(os.path.join(gra, paths[key])).convert('RGBA')
+        return opened[key]
+
     for name, spec in SPEC.items():
-        img = Image.open(os.path.join(gra, paths[spec['key']])).convert('RGBA')
-        refs = [bbox(img, spec['grid'], c, r)[1] for c, r in spec['ref']]
+        img = sheet(spec['key'])
+
+        def frame(item):
+            if len(item) == 3:
+                other = sheet(item[0])
+                cw = other.width // 4
+                return bbox(other, (4, other.height // cw), item[1], item[2])
+            return bbox(img, spec['grid'], item[0], item[1])
+
+        refs = [frame(f)[1] for f in spec['ref']]
         ref_h = max(b[3] - b[1] for b in refs)
         feet = max(b[3] for b in refs)
         center = sum((b[0] + b[2]) / 2 for b in refs) / len(refs)
@@ -100,8 +136,8 @@ def main():
         meta[name] = {'faces': spec['faces'], 'anims': {}}
         for anim, cl in spec['anims'].items():
             meta[name]['anims'][anim] = []
-            for c, r in cl:
-                cell, b = bbox(img, spec['grid'], c, r)
+            for item in cl:
+                cell, b = frame(item)
                 part = cell.crop(b)
                 w = max(1, round(part.width * scale))
                 h = max(1, round(part.height * scale))

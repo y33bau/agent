@@ -815,12 +815,13 @@
   const maxFlasks = () => 3 + save.up.flask;
   const dmgMul = () => 1 + 0.25 * save.up.dmg;
 
+  const PH = 30; // player height
   function makePlayer(x, y) {
     return {
       x,
       y,
       w: 12,
-      h: 26,
+      h: PH,
       vx: 0,
       vy: 0,
       dir: 1,
@@ -905,7 +906,7 @@
       hasSave = true;
     }
     const s = SHRINES[save.shrine];
-    player = makePlayer(s.x + 20, s.y - 26);
+    player = makePlayer(s.x + 20, s.y - PH);
     spawnWorld();
     parts.length = 0;
     floaters.length = 0;
@@ -951,11 +952,11 @@
 
   // ---------------------------------------------------------------- combat
   const ATK = [
-    { wind: 0.06, act: 0.09, rec: 0.2, dmg: 11, w: 30, h: 24, kb: 90, a0: -1.9, a1: 0.7 },
-    { wind: 0.06, act: 0.09, rec: 0.2, dmg: 12, w: 30, h: 24, kb: 90, a0: 1.0, a1: -1.5 },
-    { wind: 0.13, act: 0.11, rec: 0.32, dmg: 22, w: 36, h: 28, kb: 220, a0: -2.6, a1: 1.1 }
+    { wind: 0.07, act: 0.09, rec: 0.2, dmg: 11, w: 34, h: 26, kb: 90, a0: -1.9, a1: 0.7 },
+    { wind: 0.07, act: 0.09, rec: 0.2, dmg: 12, w: 34, h: 30, kb: 90, a0: 1.0, a1: -1.5 },
+    { wind: 0.14, act: 0.11, rec: 0.32, dmg: 22, w: 40, h: 30, kb: 220, a0: -2.6, a1: 1.1 }
   ];
-  const AIR = { wind: 0.04, act: 0.12, rec: 0.16, dmg: 11, w: 32, h: 30, kb: 70, a0: -2.2, a1: 1.6 };
+  const AIR = { wind: 0.05, act: 0.12, rec: 0.16, dmg: 11, w: 36, h: 34, kb: 70, a0: -2.2, a1: 1.6 };
   const PARRY_WIN = 0.2;
 
   function hitPlayer(dmg, srcX, parryable) {
@@ -1849,7 +1850,7 @@
     // shade of the pilgrim: lost ash
     if (save.shade && player.state !== 'dead') {
       const s = save.shade;
-      if (aabb({ x: s.x, y: s.y, w: 12, h: 26 }, player)) {
+      if (aabb({ x: s.x, y: s.y, w: 12, h: PH }, player)) {
         gainAsh(s.ash, s.x + 6, s.y);
         banner('', 'Odzyskałeś utracony popiół');
         sfx.pick();
@@ -2193,6 +2194,62 @@
     if (e.state === 'stun') stunMark(cx, e.y - 12);
     return true;
   }
+  // the player as Hadraen the Knight
+  function spritePlayer() {
+    if (!hasSprite('rycerz')) return false;
+    const p = player;
+    const cx = p.x + p.w / 2;
+    const by = p.y + p.h + 1;
+    p.flameX = cx + p.dir * 2;
+    p.flameY = by - 34;
+    if (p.inv > 0 && p.state !== 'dead' && Math.floor(p.inv * 20) % 2 === 0) return true;
+    let anim = 'idle';
+    let i = p.anim * 5;
+    const t = p.t;
+    if (p.state === 'dead') {
+      anim = 'death';
+      i = Math.min(7, t / 0.14);
+    } else if (p.state === 'attack') {
+      const a = p.air ? AIR : ATK[p.combo];
+      anim = p.air ? 'air' : 'atk' + (p.combo + 1);
+      i = t < a.wind ? 0 : t < a.wind + a.act ? 1 : t < a.wind + a.act + a.rec * 0.5 ? 2 : 3;
+      const prog = clamp((t - a.wind) / (a.act + 0.05), 0, 1);
+      const alpha = t < a.wind + a.act + 0.08 ? 0.75 : Math.max(0, 0.75 - (t - a.wind - a.act - 0.08) * 6);
+      swoosh(
+        cx + p.dir * 4,
+        by - 16,
+        p.dir,
+        p.combo === 2 && !p.air ? 26 : 22,
+        a.a0,
+        a.a1,
+        prog,
+        alpha,
+        'rgba(255,220,170,A)',
+        4
+      );
+    } else if (p.state === 'dodge') {
+      anim = 'roll';
+      i = (t / 0.34) * 4;
+    } else if (p.state === 'parry') {
+      anim = 'parry';
+      i = t < 0.05 ? 0 : t < 0.2 ? 1 : t < 0.34 ? 2 : 3;
+      if (t < 0.2) glints.push({ x: cx + p.dir * 10, y: by - 30, s: 3, col: '#ffffff' });
+    } else if (p.state === 'heal' || p.state === 'pray') {
+      anim = 'kneel';
+      i = t < 0.15 ? 0 : 1;
+    } else if (p.state === 'hurt') {
+      anim = 'hurt';
+      i = t < 0.15 ? 0 : 1;
+    } else if (!p.onGround) {
+      anim = p.vy < 0 ? 'jump' : 'fall';
+      i = 0;
+    } else if (p.state === 'run') {
+      anim = 'run';
+      i = p.anim * 8;
+    }
+    drawSprite('rycerz', anim, i, cx, by, p.dir, p.glow > 0.3 ? 0.4 : 0);
+    return true;
+  }
   function drawCorpse(c) {
     if (!hasSprite(c.type)) return;
     const a = c.t > 1.1 ? Math.max(0, (1.8 - c.t) / 0.7) : 1;
@@ -2430,12 +2487,20 @@
   }
   function drawShade(s) {
     const cx = s.x + 6;
-    const by = s.y + 26;
+    const by = s.y + PH;
     const a = 0.55 + Math.sin(game.t * 3) * 0.15;
-    g.fillStyle = 'rgba(40,16,70,' + a + ')';
-    g.fillRect(cx - 5, by - 21, 10, 21);
-    g.fillRect(cx - 4, by - 28, 8, 7);
-    g.fillRect(cx - 2, by - 31, 4, 3);
+    if (hasSprite('rycerz')) {
+      drawSprite('rycerz', 'kneel', 1, cx, by + 1, 1, 0, a * 0.6);
+      g.fillStyle = 'rgba(90,40,160,' + a * 0.35 + ')';
+      g.beginPath();
+      g.ellipse(cx, by - 14, 14, 20, 0, 0, Math.PI * 2);
+      g.fill();
+    } else {
+      g.fillStyle = 'rgba(40,16,70,' + a + ')';
+      g.fillRect(cx - 5, by - 21, 10, 21);
+      g.fillRect(cx - 4, by - 28, 8, 7);
+      g.fillRect(cx - 2, by - 31, 4, 3);
+    }
     if (Math.random() < 0.3)
       emit(cx + rand(-5, 5), by - rand(0, 28), 1, {
         colors: ['#9060e0', '#c0a0ff'],
@@ -2515,7 +2580,7 @@
         }
       }
       if (boss && !spriteBoss(boss)) drawBoss(boss);
-      if (player) drawPlayer();
+      if (player && !spritePlayer()) drawPlayer();
     }
     for (const q of parts)
       if (!q.glow) {
@@ -2588,7 +2653,7 @@
       g.fillStyle = '#fff2c0';
       g.fillRect(Math.round(f.x), Math.round(f.y) - 1, 1, 2);
     }
-    if (player && player.state !== 'dead' && game.state !== 'title') {
+    if (player && player.state !== 'dead' && game.state !== 'title' && !hasSprite('rycerz')) {
       const fx = Math.round(player.flameX);
       const fy = Math.round(player.flameY);
       const fl = Math.floor(game.t * 12) % 3;
