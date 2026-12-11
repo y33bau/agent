@@ -18,9 +18,12 @@
     c.height = h;
     return c;
   };
-  const buf = mk(W, H);
+  // the world is laid out in 480x270 units and drawn RS times larger,
+  // so sprites keep their detail while tiles stay crisp
+  let RS = 2;
+  const buf = mk(W * RS, H * RS);
   const g = buf.getContext('2d');
-  const dark = mk(W, H);
+  const dark = mk(W * RS, H * RS);
   const dctx = dark.getContext('2d');
   let K = 1;
   function resize() {
@@ -31,9 +34,60 @@
     view.width = Math.max(W, Math.floor(W * s * dpr));
     view.height = Math.max(H, Math.floor(H * s * dpr));
     K = view.width / W;
+    const rs = Math.max(2, Math.min(4, Math.round(K)));
+    if (rs !== RS) {
+      RS = rs;
+      buf.width = dark.width = W * RS;
+      buf.height = dark.height = H * RS;
+    }
   }
   addEventListener('resize', resize);
   resize();
+
+  // ---------------------------------------------------------------- sprites
+  // Enemy art comes from the NightBrand sheets (tools/build_sprites.py).
+  // Without the atlas the game falls back to the shapes drawn in code.
+  const SPR = window.GROMNICA_SPRITES || null;
+  let sprImg = null;
+  let sprWhite = null;
+  let sprReady = false;
+  if (SPR) {
+    sprImg = new Image();
+    sprImg.onload = () => {
+      sprWhite = mk(sprImg.width, sprImg.height);
+      const c = sprWhite.getContext('2d');
+      c.drawImage(sprImg, 0, 0);
+      c.globalCompositeOperation = 'source-in';
+      c.fillStyle = '#ffffff';
+      c.fillRect(0, 0, sprWhite.width, sprWhite.height);
+      sprReady = true;
+    };
+    sprImg.src = 'assets/sprites.webp';
+  }
+  function hasSprite(type) {
+    return sprReady && !!SPR.types[type];
+  }
+  // draws frame i of an animation with its feet at (x, by); flash 0..1 whitens it
+  function drawSprite(type, anim, i, x, by, dir, flash, alpha) {
+    const t = SPR.types[type];
+    const fr = t && t.anims[anim];
+    if (!sprReady || !fr || !fr.length) return false;
+    const f = fr[((Math.floor(i) % fr.length) + fr.length) % fr.length];
+    const k = SPR.scale;
+    g.save();
+    g.translate(Math.round(x), Math.round(by));
+    if (dir * t.faces < 0) g.scale(-1, 1);
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = 'high';
+    g.globalAlpha = alpha === undefined ? 1 : alpha;
+    g.drawImage(sprImg, f[0], f[1], f[2], f[3], f[4] / k, f[5] / k, f[2] / k, f[3] / k);
+    if (flash > 0) {
+      g.globalAlpha *= flash;
+      g.drawImage(sprWhite, f[0], f[1], f[2], f[3], f[4] / k, f[5] / k, f[2] / k, f[3] / k);
+    }
+    g.restore();
+    return true;
+  }
 
   // ---------------------------------------------------------------- utils
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -376,14 +430,14 @@
     },
     { tx: 49, lines: ['F: zapal gromnicę i ulecz rany', 'E przy kapliczce: modlitwa, odpoczynek, dary'] },
     { tx: 89, lines: ['Czerwona poświata zapowiada cios,', 'którego nie da się sparować. Zrób unik.'] },
-    { tx: 158, lines: ['Za urwiskiem, na Polu Skwaru,', 'czeka Południca.'] }
+    { tx: 158, lines: ['Za urwiskiem, na uroczysku,', 'czeka Strzyga. Ma dwie dusze.'] }
   ];
   const AREAS = [
     { x0: 0, name: 'Rozstaje Popiołów' },
     { x0: 52, name: 'Kolczasta Rozpadlina' },
     { x0: 87, name: 'Gościniec Biesów' },
     { x0: 120, name: 'Urwisko Krzyży' },
-    { x0: 166, name: 'Pole Skwaru' }
+    { x0: 166, name: 'Uroczysko Strzygi' }
   ];
   function surfaceRow(tx) {
     for (let y = 0; y < LH; y++) if (T(tx, y) === 1) return y;
@@ -751,6 +805,7 @@
   let enemies = [];
   let boss = null;
   let projs = [];
+  let corpses = [];
   let hazards = [];
   const parts = [];
   const floaters = [];
@@ -794,10 +849,10 @@
     };
   }
   const ETYPES = {
-    utopiec: { w: 14, h: 26, hp: 34, ash: 30 },
-    bies: { w: 22, h: 32, hp: 100, ash: 80 },
+    utopiec: { w: 14, h: 28, hp: 34, ash: 30 },
+    bies: { w: 28, h: 40, hp: 100, ash: 80 },
     ognik: { w: 10, h: 10, hp: 16, ash: 25, fly: true },
-    boss: { w: 20, h: 42, hp: 560, ash: 1500 }
+    boss: { w: 26, h: 62, hp: 560, ash: 1500 }
   };
   function makeEnemy(type, tx, ty) {
     const d = ETYPES[type];
@@ -812,7 +867,7 @@
       hp: d.hp,
       maxHp: d.hp,
       dir: -1,
-      state: d.fly ? 'idle' : 'patrol',
+      state: d.fly ? 'idle' : type === 'utopiec' ? 'hidden' : 'patrol',
       t: 0,
       cd: 0.6,
       onGround: false,
@@ -836,6 +891,7 @@
   }
   function spawnWorld() {
     enemies = SPAWNS.map(s => makeEnemy(s[0], s[1], s[2]));
+    corpses = [];
     projs = [];
     hazards = [];
     boss = save.bossDead ? null : makeEnemy('boss', 200, 30);
@@ -882,6 +938,7 @@
   const BLOOD = ['#7a0e14', '#9a1a1a', '#5a0a10'];
   const SPARK = ['#fff4c0', '#ffd070', '#ffb040'];
   const EMBER = ['#ff9a40', '#ffcf70', '#ff6a30'];
+  const GHOST = ['#c8fff0', '#8ae8d4', '#ffffff', '#5ab8a8'];
   function float(x, y, text, col) {
     floaters.push({ x, y, text, col: col || '#e8d8a8', t: 0 });
   }
@@ -1003,6 +1060,7 @@
       return;
     }
     e.alive = false;
+    corpses.push({ type: e.type, x: cx, by: e.y + e.h, dir: e.dir, t: 0 });
     emit(cx, cy, 30, {
       colors: e.type === 'ognik' ? ['#9fffe8', '#4ad0c0', '#fff'] : BLOOD,
       spread: 130,
@@ -1038,7 +1096,7 @@
       glow: true,
       grav: -40
     });
-    banner('POŁUDNICA ZAZNAŁA SPOKOJU', 'Uderz w dzwon na krańcu pola', true);
+    banner('STRZYGA ZAZNAŁA SPOKOJU', 'Uderz w dzwon na krańcu uroczyska', true);
     sfx.bell();
     boss = null;
     writeSave();
@@ -1225,7 +1283,7 @@
       const hb = p.hitbox;
       const all = boss ? enemies.concat([boss]) : enemies;
       for (const e of all) {
-        if (!e.alive || e.lastHit === p.atkId || !aabb(hb, e)) continue;
+        if (!e.alive || e.state === 'hidden' || e.lastHit === p.atkId || !aabb(hb, e)) continue;
         e.lastHit = p.atkId;
         damageEnemy(e, hb.dmg * dmgMul(), p.dir, hb.kb, hb.fin);
       }
@@ -1295,6 +1353,39 @@
     return false;
   }
   function updateUtopiec(e, dt) {
+    // waits under the mud and rises when the pilgrim comes close
+    if (e.state === 'hidden') {
+      e.vx = 0;
+      if (Math.random() < 0.03)
+        emit(e.x + e.w / 2 + rand(-6, 6), e.y + e.h - 1, 1, {
+          colors: ['#6a8a78', '#8aa898'],
+          spread: 4,
+          vy: -12,
+          life: 0.6,
+          grav: 0
+        });
+      if (pAlive() && distX(e) < 90 && distY(e) < 40) {
+        e.state = 'rise';
+        e.t = 0;
+        e.dir = dirTo(e);
+        sfx.swingE();
+        emit(e.x + e.w / 2, e.y + e.h - 2, 14, {
+          colors: ['#5a7a6a', '#8aa898', '#3a4a40'],
+          spread: 50,
+          vy: -60,
+          life: 0.6
+        });
+      }
+      return;
+    }
+    if (e.state === 'rise') {
+      e.vx = 0;
+      if (e.t > 0.7) {
+        e.state = 'chase';
+        e.cd = 0.3;
+      }
+      return;
+    }
     if (walkerCommon(e, dt)) return;
     if (e.state === 'chase') {
       e.dir = dirTo(e);
@@ -1480,7 +1571,7 @@
         b.state = 'intro';
         b.t = 0;
         game.bossActive = true;
-        banner('POŁUDNICA', 'Żniwiarka Skwaru', true);
+        banner('STRZYGA', 'Ta o dwóch duszach', true);
         sfx.roar();
         shake(6);
       }
@@ -1505,7 +1596,7 @@
           b.vx = 0;
           sfx.roar();
           shake(8);
-          banner('', 'Skwar tężeje. Południca wpada w gniew.');
+          banner('', 'Budzi się druga dusza strzygi.');
           break;
         }
         if (b.cd <= 0 && pAlive()) {
@@ -1536,7 +1627,7 @@
       case 'strike':
         if (b.move === 'sweep') {
           b.vx = b.dir * 90;
-          b.atk = Object.assign(front(b, 56, 28, 10), { dmg: 22, parry: true });
+          b.atk = Object.assign(front(b, 60, 34, b.h - 38), { dmg: 22, parry: true });
           if (b.t > 0.17) {
             b.atk = null;
             if (b.phase === 2 && b.combo === 0) {
@@ -1586,6 +1677,12 @@
         b.vx = 0;
         emit(b.x + b.w / 2, b.y + 20, 3, { colors: EMBER, spread: 120, life: 0.8, glow: true, grav: -30 });
         if (b.t > 1.7) {
+          const feet = b.y + b.h;
+          const mid = b.x + b.w / 2;
+          b.w = 48;
+          b.h = 34;
+          b.x = mid - b.w / 2;
+          b.y = feet - b.h;
           b.phase = 2;
           b.state = 'idle';
           b.cd = 0.3;
@@ -1661,7 +1758,7 @@
       } else if (p.friendly) {
         const all = boss ? enemies.concat([boss]) : enemies;
         for (const e of all)
-          if (e.alive && aabb(box, e)) {
+          if (e.alive && e.state !== 'hidden' && aabb(box, e)) {
             damageEnemy(e, 30, Math.sign(p.vx), 60, false);
             p.dead = true;
             break;
@@ -1676,7 +1773,7 @@
       if (h.t >= h.warn && !h.boom) {
         h.boom = true;
         shake(3);
-        emit(h.x, h.gy - 2, 16, { colors: EMBER.concat(['#fff4d0']), spread: 120, vy: -100, life: 0.6, glow: true });
+        emit(h.x, h.gy - 2, 18, { colors: GHOST, spread: 120, vy: -110, life: 0.7, glow: true, grav: -80 });
       }
       if (h.t >= h.warn && h.t < h.warn + h.strike && !h.hit) {
         if (aabb({ x: h.x - 11, y: 0, w: 22, h: h.gy }, player) && hitPlayer(30, h.x, false)) h.hit = true;
@@ -1704,6 +1801,8 @@
         q.stick = false;
       }
     }
+    for (const c of corpses) c.t += dt;
+    corpses = corpses.filter(c => c.t < 1.8);
     for (let i = floaters.length - 1; i >= 0; i--) {
       floaters[i].t += dt;
       if (floaters[i].t > 1.6) floaters.splice(i, 1);
@@ -2022,7 +2121,139 @@
     p.flameX = cx + d * 0.5;
     p.flameY = by - 38 + y0;
   }
+  // ---- sprite versions of the enemies
+  const tele = (e, from) => (e.t > from && Math.floor(e.t * 30) % 2 === 0 ? 0.55 : 0);
+  function redAura(x, y, rx, ry, t) {
+    g.fillStyle = 'rgba(255,40,20,' + (0.25 + Math.sin(t * 30) * 0.12) + ')';
+    g.beginPath();
+    g.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+    g.fill();
+  }
+  function spriteUtopiec(e) {
+    if (!hasSprite('utopiec')) return false;
+    const cx = e.x + e.w / 2;
+    const by = e.y + e.h;
+    let anim = 'walk';
+    let i = 0;
+    let fl = e.flash > 0 ? 0.8 : 0;
+    if (e.state === 'hidden') return true;
+    if (e.state === 'rise') {
+      anim = 'rise';
+      i = e.t < 0.35 ? 0 : 1;
+    } else if (e.state === 'windup') {
+      anim = 'attack';
+      fl = Math.max(fl, tele(e, 0.4));
+    } else if (e.state === 'strike' || (e.state === 'recover' && e.t < 0.25)) {
+      anim = 'attack';
+      i = 1;
+    } else if (e.state === 'stagger' || e.state === 'stun') {
+      anim = 'rise';
+      i = 1;
+    } else if (e.vx !== 0) i = e.anim * 5;
+    drawSprite('utopiec', anim, i, cx, by + 1, e.dir, fl);
+    if (e.state === 'stun') stunMark(cx, e.y - 12);
+    return true;
+  }
+  function spriteBies(e) {
+    if (!hasSprite('bies')) return false;
+    const cx = e.x + e.w / 2;
+    const by = e.y + e.h;
+    const heavy = e.move === 'heavy' && (e.state === 'windup' || e.state === 'strike');
+    if (heavy) redAura(cx, by - 20, 24, 24, e.t);
+    let anim = 'walk';
+    let i = e.vx !== 0 ? e.anim * 6 : 0;
+    let fl = e.flash > 0 ? 0.8 : 0;
+    if (e.state === 'windup') {
+      anim = 'attack';
+      i = 0;
+      if (e.move === 'swipe') fl = Math.max(fl, tele(e, 0.45));
+    } else if (e.state === 'strike' || (e.state === 'recover' && e.t < 0.3)) {
+      anim = 'attack';
+      i = 1;
+    }
+    drawSprite('bies', anim, i, cx, by + 1, e.dir, fl);
+    if (e.state === 'stun') stunMark(cx, e.y - 12);
+    return true;
+  }
+  function spriteOgnik(e) {
+    if (!hasSprite('ognik')) return false;
+    const cx = e.x + e.w / 2;
+    const charge = e.state === 'charge';
+    drawSprite(
+      'ognik',
+      charge ? 'attack' : 'walk',
+      charge ? (e.t > 0.3 ? 1 : 0) : e.anim * 8,
+      cx,
+      e.y + 14,
+      e.dir,
+      e.flash > 0 ? 0.9 : 0
+    );
+    if (Math.random() < 0.4)
+      emit(cx, e.y + 4, 1, { colors: ['#4ad0c0', '#9fffe8'], spread: 8, vy: -15, life: 0.5, glow: true, grav: -10 });
+    if (e.state === 'stun') stunMark(cx, e.y - 12);
+    return true;
+  }
+  function drawCorpse(c) {
+    if (!hasSprite(c.type)) return;
+    const a = c.t > 1.1 ? Math.max(0, (1.8 - c.t) / 0.7) : 1;
+    drawSprite(c.type, 'death', c.t < 0.3 ? 0 : 1, c.x, c.type === 'ognik' ? c.by + 4 : c.by + 1, c.dir, 0, a);
+  }
+  function spriteBoss(b) {
+    if (!hasSprite('strzyga') || !hasSprite('strzyga2')) return false;
+    const cx = b.x + b.w / 2;
+    const by = b.y + b.h + 1;
+    const two = b.phase === 2;
+    const dash = b.move === 'dash' && (b.state === 'windup' || b.state === 'strike');
+    if (dash) redAura(cx, by - b.h / 2, b.w / 2 + 14, b.h / 2 + 12, b.t);
+    let type = two ? 'strzyga2' : 'strzyga';
+    let anim = two ? 'crawl' : 'walk';
+    let i = b.vx !== 0 ? b.anim * 4 : 0;
+    let fl = b.flash > 0 ? 0.7 : 0;
+    let alpha = 1;
+    const st = b.state;
+    if (st === 'intro') anim = two ? 'roar' : 'scream';
+    else if (st === 'phase') {
+      type = 'strzyga';
+      anim = 'burst';
+    } else if (st === 'dying') {
+      type = 'strzyga';
+      anim = 'death';
+      i = b.t < 1 ? 0 : 1;
+      alpha = b.t > 1.8 ? Math.max(0, (2.6 - b.t) / 0.8) : 1;
+    } else if (st === 'stun') anim = two ? 'land' : 'slash';
+    else if (st === 'windup') {
+      if (b.move === 'sweep') {
+        anim = two ? 'roar' : 'scream';
+        fl = Math.max(fl, tele(b, b.combo ? 0.15 : 0.35));
+      } else if (b.move === 'rays') anim = two ? 'raise' : 'scream';
+      else anim = two ? 'crawl' : 'walk';
+    } else if (st === 'strike') {
+      if (b.move === 'sweep') anim = two ? 'land' : 'slash';
+      else if (b.move === 'dash') {
+        anim = two ? 'leap' : 'slash';
+        for (let k = 1; k <= 3; k++) drawSprite(type, anim, 0, cx - b.dir * k * 12, by, b.dir, 0, 0.25 / k);
+      } else anim = two ? 'raise' : 'scream';
+    } else if (st === 'recover' && b.move === 'sweep' && b.t < 0.25) anim = two ? 'land' : 'slash';
+    drawSprite(type, anim, i, cx, by, b.dir, fl, alpha);
+    if (b.state === 'strike' && b.move === 'sweep')
+      swoosh(
+        cx + b.dir * 6,
+        by - (two ? 16 : 30),
+        b.dir,
+        36,
+        -2.2,
+        1.0,
+        clamp(b.t / 0.17, 0, 1),
+        0.85,
+        'rgba(255,200,190,A)',
+        6
+      );
+    if (st === 'stun') stunMark(cx, b.y - 10);
+    return true;
+  }
+
   function drawUtopiec(e) {
+    if (e.state === 'hidden') return;
     const cx = Math.round(e.x + e.w / 2);
     const by = Math.round(e.y + e.h);
     const fl = e.flash > 0 || (e.state === 'windup' && e.t > 0.4 && Math.floor(e.t * 30) % 2 === 0);
@@ -2252,6 +2483,9 @@
     flames = [];
     glints = [];
     lights.length = 0;
+    g.setTransform(RS, 0, 0, RS, 0, 0);
+    dctx.setTransform(RS, 0, 0, RS, 0, 0);
+    g.imageSmoothingEnabled = false;
     g.globalCompositeOperation = 'source-over';
     g.globalAlpha = 1;
     g.drawImage(sky, 0, 0);
@@ -2271,12 +2505,16 @@
     if (save.shade && game.state !== 'title') drawShade(save.shade);
     for (const c of candles) flames.push({ x: c.x, y: c.y, s: 0.8, ph: c.ph });
     if (game.state !== 'title') {
+      for (const c of corpses) if (c.type !== 'ognik') drawCorpse(c);
       for (const e of enemies) {
         if (!e.alive) continue;
-        if (e.type === 'utopiec') drawUtopiec(e);
-        else if (e.type === 'bies') drawBies(e);
+        if (e.type === 'utopiec') {
+          if (!spriteUtopiec(e)) drawUtopiec(e);
+        } else if (e.type === 'bies') {
+          if (!spriteBies(e)) drawBies(e);
+        }
       }
-      if (boss) drawBoss(boss);
+      if (boss && !spriteBoss(boss)) drawBoss(boss);
       if (player) drawPlayer();
     }
     for (const q of parts)
@@ -2306,7 +2544,7 @@
       if (boss) addLight(boss.x + 10, boss.y + 14, 80, 0.7, 'rgba(255,230,190,');
       for (const p of projs) addLight(p.x, p.y, 34, 0.9, p.friendly ? 'rgba(255,200,100,' : 'rgba(80,230,210,');
       for (const h of hazards)
-        if (h.t > 0) addLight(h.x, h.gy - 30, h.t >= h.warn ? 110 : 40, 0.9, 'rgba(255,200,110,');
+        if (h.t > 0) addLight(h.x, h.gy - 30, h.t >= h.warn ? 110 : 40, 0.9, 'rgba(140,255,220,');
       if (save.shade) addLight(save.shade.x + 6, save.shade.y + 12, 50, 0.7, 'rgba(150,90,255,');
     }
     dctx.globalCompositeOperation = 'source-over';
@@ -2325,7 +2563,7 @@
       dctx.fillStyle = gr;
       dctx.fillRect(x - r, y - r, r * 2, r * 2);
     }
-    g.drawImage(dark, 0, 0);
+    g.drawImage(dark, 0, 0, W, H);
     g.globalCompositeOperation = 'lighter';
     for (const L of lights) {
       const x = L.x - cx;
@@ -2361,7 +2599,10 @@
       g.fillStyle = '#fffbe8';
       g.fillRect(fx, fy, 1, 1);
     }
-    if (game.state !== 'title') for (const e of enemies) if (e.alive && e.type === 'ognik') drawOgnik(e);
+    if (game.state !== 'title') {
+      for (const e of enemies) if (e.alive && e.type === 'ognik' && !spriteOgnik(e)) drawOgnik(e);
+      for (const c of corpses) if (c.type === 'ognik') drawCorpse(c);
+    }
     for (const p of projs) {
       g.fillStyle = p.friendly ? '#ffcf70' : '#7ff0dc';
       g.beginPath();
@@ -2374,15 +2615,15 @@
       if (h.t < 0) continue;
       if (h.t < h.warn) {
         const a = 0.15 + (h.t / h.warn) * 0.35 + (Math.floor(h.t * 20) % 2) * 0.1;
-        g.fillStyle = 'rgba(255,210,120,' + a + ')';
+        g.fillStyle = 'rgba(170,255,230,' + a + ')';
         g.fillRect(h.x - 1, cy, 2, h.gy - cy);
-        g.fillStyle = 'rgba(255,160,60,' + a * 0.5 + ')';
+        g.fillStyle = 'rgba(120,230,200,' + a * 0.5 + ')';
         g.fillRect(h.x - 10, h.gy - 3, 20, 3);
       } else {
         const k = 1 - (h.t - h.warn) / (h.strike + 0.25);
-        g.fillStyle = 'rgba(255,190,90,' + 0.5 * k + ')';
+        g.fillStyle = 'rgba(110,220,190,' + 0.45 * k + ')';
         g.fillRect(h.x - 14, cy, 28, h.gy - cy);
-        g.fillStyle = 'rgba(255,245,210,' + k + ')';
+        g.fillStyle = 'rgba(235,255,250,' + k + ')';
         g.fillRect(h.x - 7, cy, 14, h.gy - cy);
       }
     }
@@ -2493,7 +2734,7 @@
     if (game.bossActive && boss && boss.state !== 'dormant') {
       const w = 260;
       const x = W / 2 - w / 2;
-      txt('Południca, Żniwiarka Skwaru', W / 2, H - 26, 8, '#e8dcc0');
+      txt('Strzyga, Ta o Dwóch Duszach', W / 2, H - 26, 8, '#e8dcc0');
       vctx.fillStyle = 'rgba(10,4,6,0.85)';
       vctx.fillRect(x - 2, H - 19, w + 4, 7);
       vctx.fillStyle = '#c8a060';
@@ -2630,7 +2871,7 @@
     const a = clamp(game.endT / 2, 0, 1);
     vctx.fillStyle = 'rgba(0,0,0,' + a * 0.85 + ')';
     vctx.fillRect(0, 0, W, H);
-    txt('Dzwon zabrzmiał nad Polem Skwaru.', W / 2, 80, 12, '#f0d8a8', 'center', a);
+    txt('Dzwon zabrzmiał nad Uroczyskiem Strzygi.', W / 2, 80, 12, '#f0d8a8', 'center', a);
     ornament(W / 2, 96, 180, a);
     txt(
       'Czarne słońce drgnęło. Pokuta trwa, ale ta kraina na chwilę zaznała ciszy.',

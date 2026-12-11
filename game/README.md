@@ -1,8 +1,8 @@
 # Gromnica
 
-Soulslike 2D w klimacie polskiego folk-horroru. Prowadzisz pątnika z gromnicą na kapturze. Wędrujesz od kapliczki do kapliczki pod czarnym słońcem, a na końcu stajesz do walki z Południcą.
+Soulslike 2D w klimacie polskiego folk-horroru. Prowadzisz pątnika z gromnicą na kapturze. Wędrujesz od kapliczki do kapliczki pod czarnym słońcem, a na końcu stajesz do walki ze Strzygą o dwóch duszach.
 
-Otwórz `index.html` w przeglądarce. Gra nie potrzebuje budowania ani zewnętrznych plików: grafika, dźwięk i poziom powstają w kodzie (`game.js`).
+Otwórz `index.html` w przeglądarce. Gra nie potrzebuje budowania. Poziom, dźwięk, tła i pątnik powstają w kodzie (`game.js`), a wrogowie mają grafikę z NightBrand (patrz niżej).
 
 ## Sterowanie
 
@@ -24,3 +24,13 @@ Otwórz `index.html` w przeglądarce. Gra nie potrzebuje budowania ani zewnętrz
 - Po śmierci popiół zostaje przy cieniu pątnika. Jeśli zginiesz drugi raz, zanim go odzyskasz, przepada.
 - Modlitwa przy kapliczce leczy, odnawia gromnice i przywraca wrogów. Za popiół kupisz tam ulepszenia: zdrowie, obrażenia i dodatkową gromnicę.
 - Postęp zapisuje się w przeglądarce (localStorage, klucz `gromnica_save_v1`).
+
+## Grafika wrogów
+
+Utopiec, bies, błędny ognik i Strzyga (obie fazy) pochodzą z arkuszy gry NightBrand (repo `y33bau/wyprawa`, `gra/assets/wrogowie/`). Narzędzie `tools/build_sprites.py` wycina z nich klatki, przycina je, skaluje i składa w atlas `assets/sprites.webp` z opisem w `assets/sprites.js`:
+
+```
+python3 game/tools/build_sprites.py /ścieżka/do/wyprawa
+```
+
+Bez atlasu gra nadal działa i rysuje wrogów kształtami z kodu.
