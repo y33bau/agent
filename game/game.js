@@ -196,10 +196,77 @@
   }
 
   // ---------------------------------------------------------------- audio
+  // Sounds and music come from NightBrand (tools/copy_audio.py). Each sound
+  // falls back to the synthesized one when its file did not load.
+  const AUDIO_DIR = 'assets/audio/';
+  // loudness of each file (mean dB, measured with ffmpeg volumedetect);
+  // play() evens them out to one level
+  const SAMPLE_DB = {
+    armor: -21.6,
+    back: -23.7,
+    blast: -13.6,
+    block1: -23.2,
+    block2: -26.9,
+    cloth1: -39.3,
+    cloth2: -38.0,
+    coins: -32.6,
+    deflect: -19.7,
+    edie: -21.7,
+    ehurt: -23.3,
+    fireball: -23.5,
+    gem: -31.3,
+    growl1: -26.2,
+    growl2: -27.2,
+    heal: -25.4,
+    hit1: -26.6,
+    hit2: -23.5,
+    hit3: -27.1,
+    hurt: -17.9,
+    levelup: -23.4,
+    parry1: -18.2,
+    parry2: -22.0,
+    quake: -17.8,
+    roar1: -23.3,
+    roar2: -25.5,
+    roar3: -24.9,
+    step1: -19.8,
+    step2: -19.7,
+    step3: -19.5,
+    step4: -19.9,
+    step5: -23.2,
+    summon: -24.9,
+    swing1: -28.1,
+    swing2: -28.0,
+    swing3: -27.7,
+    ui: -24.0
+  };
+  const MUSIC_VOL = 0.4;
   let AC = null;
   let master = null;
+  let sfxBus = null;
+  let droneGain = null;
   let noiseBuf = null;
+  const buffers = {};
+  const htmlSounds = {};
+  const tracks = {};
+  let music = { name: null, level: 1 };
+  const SETTINGS_KEY = 'gromnica_ustawienia_v1';
   let muted = false;
+  let musicOn = true;
+  try {
+    const st = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
+    muted = !!st.muted;
+    musicOn = st.music !== false;
+  } catch (err) {
+    /* no saved settings */
+  }
+  function saveSettings() {
+    try {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify({ muted, music: musicOn }));
+    } catch (err) {
+      /* storage may be unavailable */
+    }
+  }
   function audioInit() {
     if (AC) {
       if (AC.state === 'suspended') AC.resume();
@@ -212,29 +279,113 @@
       return;
     }
     master = AC.createGain();
-    master.gain.value = muted ? 0 : 0.45;
-    master.connect(AC.destination);
+    master.gain.value = muted ? 0 : 0.5;
+    const comp = AC.createDynamicsCompressor();
+    comp.threshold.value = -10;
+    comp.ratio.value = 6;
+    master.connect(comp).connect(AC.destination);
+    sfxBus = AC.createGain();
+    sfxBus.connect(master);
     noiseBuf = AC.createBuffer(1, AC.sampleRate, AC.sampleRate);
     const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    // low drone, a far-away choir of wind
-    const drone = AC.createGain();
-    drone.gain.value = 0.035;
+    // low drone, a far-away choir of wind: only heard when music is off
+    droneGain = AC.createGain();
+    droneGain.gain.value = 0;
     const lp = AC.createBiquadFilter();
     lp.type = 'lowpass';
     lp.frequency.value = 400;
-    drone.connect(lp).connect(master);
+    droneGain.connect(lp).connect(master);
     for (const f of [55, 55.4, 82.5, 110.3]) {
       const o = AC.createOscillator();
       o.type = 'sawtooth';
       o.frequency.value = f;
-      o.connect(drone);
+      o.connect(droneGain);
       o.start();
+    }
+    // fetch works over http; a page opened from a file uses <audio> instead
+    const viaFetch = location.protocol !== 'file:';
+    for (const name in SAMPLE_DB) {
+      (viaFetch ? fetch(AUDIO_DIR + name + '.mp3') : Promise.reject(new Error('file')))
+        .then(r => {
+          if (!r.ok) throw new Error(r.status);
+          return r.arrayBuffer();
+        })
+        .then(b => AC.decodeAudioData(b))
+        .then(b => {
+          buffers[name] = b;
+        })
+        .catch(() => {
+          const a = new Audio(AUDIO_DIR + name + '.mp3');
+          a.preload = 'auto';
+          a.addEventListener('canplaythrough', () => (htmlSounds[name] = a), { once: true });
+        });
     }
   }
   function toggleMute() {
     muted = !muted;
-    if (master) master.gain.value = muted ? 0 : 0.45;
+    if (master) master.gain.value = muted ? 0 : 0.5;
+    saveSettings();
+  }
+  function toggleMusic() {
+    musicOn = !musicOn;
+    saveSettings();
+  }
+  // plays a sample; vol 1 is the common level. Returns false if it is missing.
+  function play(name, vol, rate) {
+    if (!AC || muted) return !!AC;
+    const gain = (vol === undefined ? 1 : vol) * Math.pow(10, (-24 - SAMPLE_DB[name]) / 20) * 0.9;
+    const r = (rate || 1) * (1 + (Math.random() - 0.5) * 0.08);
+    const b = buffers[name];
+    if (b) {
+      const s = AC.createBufferSource();
+      s.buffer = b;
+      s.playbackRate.value = r;
+      const gn = AC.createGain();
+      gn.gain.value = gain;
+      s.connect(gn).connect(sfxBus);
+      s.start();
+      return true;
+    }
+    const h = htmlSounds[name];
+    if (h) {
+      const a = h.cloneNode();
+      a.volume = Math.max(0, Math.min(1, gain * 0.5));
+      a.playbackRate = r;
+      a.play().catch(() => {});
+      return true;
+    }
+    return false;
+  }
+  const any = (names, vol, rate) => play(names[(Math.random() * names.length) | 0], vol, rate);
+  // music: one track at a time, crossfaded; level ducks it in menus
+  function setMusic(name, level) {
+    music.name = name;
+    music.level = level === undefined ? 1 : level;
+  }
+  function updateMusic(dt) {
+    if (!AC) return;
+    if (droneGain) droneGain.gain.value = musicOn ? 0 : 0.035;
+    if (music.name && !tracks[music.name]) {
+      const a = new Audio(AUDIO_DIR + 'music_' + music.name + '.mp3');
+      a.loop = true;
+      a.preload = 'auto';
+      a.volume = 0;
+      tracks[music.name] = { a, vol: 0 };
+    }
+    for (const name in tracks) {
+      const tr = tracks[name];
+      const target = name === music.name && musicOn && !muted ? MUSIC_VOL * music.level : 0;
+      const speed = target > tr.vol ? 0.5 : 0.8;
+      tr.vol = target > tr.vol ? Math.min(target, tr.vol + speed * dt) : Math.max(target, tr.vol - speed * dt);
+      tr.a.volume = Math.max(0, Math.min(1, tr.vol));
+      if (target > 0 && tr.a.paused) tr.a.play().catch(() => {});
+      if (tr.vol <= 0 && !tr.a.paused) {
+        tr.a.pause();
+        // a track that ended its turn starts from the top next time
+        if (name !== music.name) tr.a.currentTime = 0;
+      }
+    }
   }
   function tone(freq, dur, type, vol, slide, delay) {
     if (!AC) return;
@@ -246,7 +397,7 @@
     if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(20, freq * slide), t + dur);
     gn.gain.setValueAtTime(vol || 0.2, t);
     gn.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(gn).connect(master);
+    o.connect(gn).connect(sfxBus);
     o.start(t);
     o.stop(t + dur + 0.05);
   }
@@ -261,35 +412,47 @@
     const gn = AC.createGain();
     gn.gain.setValueAtTime(vol || 0.2, t);
     gn.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    s.connect(f).connect(gn).connect(master);
+    s.connect(f).connect(gn).connect(sfxBus);
     s.start(t, Math.random() * 0.5);
     s.stop(t + dur + 0.05);
   }
+  const STEPS = ['step1', 'step2', 'step3', 'step4', 'step5'];
   const sfx = {
-    swing: () => noise(0.12, 0.22, 3000, 'highpass'),
-    swingE: () => noise(0.2, 0.18, 900, 'bandpass'),
+    swing: combo => play(['swing1', 'swing2', 'swing3'][combo || 0], 0.9) || noise(0.12, 0.22, 3000, 'highpass'),
+    swingE: () => play('cloth2', 0.9, 0.75) || noise(0.2, 0.18, 900, 'bandpass'),
     hit: big => {
+      if (big ? play('hit3', 1.1) : any(['hit1', 'hit2'], 0.9)) return;
       tone(big ? 90 : 140, 0.18, 'square', 0.12, 0.4);
       noise(0.12, big ? 0.4 : 0.25, 900);
     },
     parry: () => {
-      tone(1760, 0.5, 'triangle', 0.15);
-      tone(2637, 0.35, 'sine', 0.1);
+      tone(1760, 0.6, 'triangle', 0.05);
+      tone(2637, 0.45, 'sine', 0.035);
+      if (any(['parry1', 'parry2'], 1.1)) return;
       tone(1175, 0.6, 'sine', 0.08);
       noise(0.06, 0.35, 5000, 'highpass');
     },
+    deflect: () => play('deflect', 0.9) || sfx.parry(),
     clang: () => {
+      if (any(['block1', 'block2'], 0.8)) return;
       tone(900, 0.15, 'square', 0.06, 0.7);
       noise(0.05, 0.2, 4000, 'highpass');
     },
     hurt: () => {
+      if (play('hurt', 0.9)) {
+        play('armor', 0.6, 0.85);
+        return;
+      }
       tone(220, 0.3, 'sawtooth', 0.12, 0.3);
       noise(0.15, 0.3, 600);
     },
-    jump: () => tone(300, 0.08, 'square', 0.04, 1.6),
-    land: () => noise(0.06, 0.08, 400),
-    dodge: () => noise(0.25, 0.15, 700, 'bandpass'),
+    jump: () => play('cloth1', 0.7, 1.15) || tone(300, 0.08, 'square', 0.04, 1.6),
+    land: () => any(STEPS, 0.55, 0.9) || noise(0.06, 0.08, 400),
+    step: () => any(STEPS, 0.3),
+    dodge: () => play('cloth2', 1, 0.95) || noise(0.25, 0.15, 700, 'bandpass'),
+    guard: () => play('cloth1', 0.7, 1.3) || tone(440, 0.06, 'triangle', 0.05),
     heal: () => {
+      if (play('heal', 0.9)) return;
       for (const [f, d] of [
         [523, 0],
         [659, 0.08],
@@ -310,25 +473,39 @@
         tone(196 * r, 3.5, 'sine', v);
     },
     death: () => {
-      tone(160, 1.6, 'sawtooth', 0.12, 0.25);
-      tone(120, 2, 'sine', 0.15, 0.3);
+      play('armor', 0.9, 0.7);
+      tone(160, 1.6, 'sawtooth', 0.1, 0.25);
+      tone(120, 2, 'sine', 0.13, 0.3);
     },
     roar: () => {
+      if (any(['roar2', 'roar3'], 1.2, 0.8)) return;
       tone(110, 1.3, 'sawtooth', 0.12, 0.5);
       tone(165, 1.2, 'sawtooth', 0.08, 0.45);
       noise(1.2, 0.2, 500);
     },
+    quake: () => play('quake', 0.8),
+    growl: () => any(['growl1', 'growl2'], 0.9, 0.85),
+    rise: () => play('growl2', 0.7, 1.1) || noise(0.2, 0.18, 900, 'bandpass'),
+    edie: type => play('edie', 0.8, type === 'bies' ? 0.75 : type === 'ognik' ? 1.7 : 1.1),
     ray: () => {
+      if (play('summon', 0.8, 0.8)) return;
       tone(880, 0.5, 'sine', 0.06, 0.5);
       noise(0.5, 0.2, 2000, 'bandpass');
     },
-    shoot: () => tone(520, 0.25, 'triangle', 0.06, 0.4),
+    rayHit: () => play('blast', 0.45, 1.3),
+    shoot: () => play('fireball', 0.6, 1.3) || tone(520, 0.25, 'triangle', 0.06, 0.4),
     pick: () => {
+      if (play('gem', 1)) return;
       tone(660, 0.2, 'sine', 0.06);
       tone(990, 0.3, 'sine', 0.05, 0, 0.06);
     },
-    menu: () => tone(440, 0.06, 'triangle', 0.05),
+    menu: () => play('ui', 0.5, 1.4) || tone(440, 0.06, 'triangle', 0.05),
+    deny: () => play('back', 0.6) || sfx.clang(),
     buy: () => {
+      if (play('levelup', 0.8)) {
+        play('coins', 0.8);
+        return;
+      }
       tone(392, 0.4, 'sine', 0.08);
       tone(587, 0.6, 'sine', 0.07, 0, 0.1);
     }
@@ -1061,6 +1238,7 @@
       return;
     }
     e.alive = false;
+    sfx.edie(e.type);
     corpses.push({ type: e.type, x: cx, by: e.y + e.h, dir: e.dir, t: 0 });
     emit(cx, cy, 30, {
       colors: e.type === 'ognik' ? ['#9fffe8', '#4ad0c0', '#fff'] : BLOOD,
@@ -1121,7 +1299,7 @@
     p.atkId = atkCounter++;
     p.atkBuf = 0;
     p.hitbox = null;
-    sfx.swing();
+    sfx.swing(air ? 1 : p.combo);
   }
   function updatePlayer(dt) {
     const p = player;
@@ -1187,7 +1365,7 @@
         p.t = 0;
         p.parryBuf = 0;
         p.vx = 0;
-        sfx.menu();
+        sfx.guard();
       } else if (pressed.heal && p.onGround && p.flasks > 0 && p.hp < maxHp()) {
         p.state = 'heal';
         p.t = 0;
@@ -1258,6 +1436,13 @@
       p.vx = 0;
     }
 
+    if (p.state === 'run' && p.onGround && Math.abs(p.vx) > 60) {
+      p.stepT = (p.stepT || 0) - dt;
+      if (p.stepT <= 0) {
+        sfx.step();
+        p.stepT = 0.3;
+      }
+    } else p.stepT = 0.08;
     const dodgeInv = p.state === 'dodge' && p.t > 0.02 && p.t < 0.3;
     p.dodging = dodgeInv;
     physics(p, dt, grav);
@@ -1369,7 +1554,7 @@
         e.state = 'rise';
         e.t = 0;
         e.dir = dirTo(e);
-        sfx.swingE();
+        sfx.rise();
         emit(e.x + e.w / 2, e.y + e.h - 2, 14, {
           colors: ['#5a7a6a', '#8aa898', '#3a4a40'],
           spread: 50,
@@ -1436,6 +1621,7 @@
       if (e.cd <= 0 && distY(e) < 40) {
         if (distX(e) < 44) {
           e.move = Math.random() < 0.55 ? 'swipe' : 'heavy';
+          if (e.move === 'heavy') sfx.growl();
           e.state = 'windup';
           e.t = 0;
           e.vx = 0;
@@ -1443,6 +1629,7 @@
         }
         if (distX(e) < 130 && Math.random() < 0.012) {
           e.move = 'heavy';
+          sfx.growl();
           e.state = 'windup';
           e.t = 0;
           e.vx = 0;
@@ -1596,6 +1783,7 @@
           b.t = 0;
           b.vx = 0;
           sfx.roar();
+          sfx.quake();
           shake(8);
           banner('', 'Budzi się druga dusza strzygi.');
           break;
@@ -1751,7 +1939,7 @@
           p.vx *= -1.7;
           p.vy *= -1.7;
           p.life = 3;
-          sfx.parry();
+          sfx.deflect();
           game.hitstop = 0.08;
           game.flash = 0.2;
           float(p.x, p.y - 10, 'ODBITE', '#fff0c0');
@@ -1773,6 +1961,7 @@
       h.t += dt;
       if (h.t >= h.warn && !h.boom) {
         h.boom = true;
+        sfx.rayHit();
         shake(3);
         emit(h.x, h.gy - 2, 18, { colors: GHOST, spread: 120, vy: -110, life: 0.7, glow: true, grav: -80 });
       }
@@ -1931,13 +2120,14 @@
         updatePlay(dt);
         break;
       case 'pause': {
-        if (pressed.up) game.menu = (game.menu + 2) % 3;
-        if (pressed.down) game.menu = (game.menu + 1) % 3;
+        if (pressed.up) game.menu = (game.menu + 3) % 4;
+        if (pressed.down) game.menu = (game.menu + 1) % 4;
         if (pressed.up || pressed.down) sfx.menu();
         if (pressed.pause || pressed.dodge) game.state = 'play';
         else if (conf) {
           if (game.menu === 0) game.state = 'play';
           else if (game.menu === 1) toggleMute();
+          else if (game.menu === 2) toggleMusic();
           else {
             writeSave();
             game.state = 'title';
@@ -1970,7 +2160,7 @@
               player.flasks = maxFlasks();
               sfx.buy();
               writeSave();
-            } else sfx.clang();
+            } else sfx.deny();
           }
         }
         break;
@@ -2814,7 +3004,7 @@
       return;
     }
     // signs and prompts in the world
-    for (const s of SIGNS) {
+    for (const s of game.state === 'pause' ? [] : SIGNS) {
       const wx = s.tx * TS + 8;
       const wy = surfaceRow(s.tx) * TS - 28;
       const d = Math.abs(pcx() - wx);
@@ -2898,10 +3088,15 @@
     panel(W / 2 - 150, 40, 300, 190);
     txt('Pauza', W / 2, 56, 14, '#f0d8a8');
     ornament(W / 2, 68, 120, 1);
-    ['Wznów', 'Dźwięk: ' + (muted ? 'wyłączony' : 'włączony'), 'Wyjdź do menu'].forEach((o, i) =>
+    [
+      'Wznów',
+      'Dźwięk: ' + (muted ? 'wyłączony' : 'włączony'),
+      'Muzyka: ' + (musicOn ? 'włączona' : 'wyłączona'),
+      'Wyjdź do menu'
+    ].forEach((o, i) =>
       txt((i === game.menu ? '› ' : '') + o, W / 2, 84 + i * 14, 9, i === game.menu ? '#ffe0a8' : '#c8b8a0')
     );
-    controlsList(W / 2, 136);
+    controlsList(W / 2, 146);
   }
   function controlsList(x, y) {
     const rows = [
@@ -2954,6 +3149,13 @@
     if (game.endT > 3) txt('Enter: wróć do menu', W / 2, 200, 7, '#8a7a6a', 'center', a);
   }
 
+  function chooseMusic() {
+    const st = game.state;
+    if (st === 'title' || st === 'ending') setMusic('title', 1);
+    else if (game.bossActive || (boss && boss.state === 'dying')) setMusic('boss', st === 'pause' ? 0.4 : 1);
+    else setMusic('explore', st === 'pause' ? 0.4 : st === 'dying' ? 0.25 : st === 'shrine' ? 0.6 : 1);
+  }
+
   // ---------------------------------------------------------------- loop
   let last = performance.now();
   let acc = 0;
@@ -2962,6 +3164,8 @@
     last = now;
     acc += el;
     pollPad();
+    chooseMusic();
+    updateMusic(el);
     let n = 0;
     while (acc >= DT && n < 6) {
       step(DT);
@@ -2992,6 +3196,12 @@
       return save;
     },
     step,
+    audio: () => ({
+      buffers: Object.keys(buffers).length,
+      html: Object.keys(htmlSounds).length,
+      music: music.name,
+      playing: Object.keys(tracks).filter(k => !tracks[k].a.paused)
+    }),
     teleport(tx, ty) {
       player.x = tx * TS;
       player.y = ty * TS - player.h;

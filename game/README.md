@@ -2,7 +2,7 @@
 
 Soulslike 2D w klimacie polskiego folk-horroru. Prowadzisz Hadræna, rycerza w czerwonym płaszczu z dwuręcznym mieczem. Wędrujesz od kapliczki do kapliczki pod czarnym słońcem, a na końcu stajesz do walki ze Strzygą o dwóch duszach.
 
-Otwórz `index.html` w przeglądarce. Gra nie potrzebuje budowania. Poziom, dźwięk i tła powstają w kodzie (`game.js`), a rycerz i wrogowie mają grafikę z NightBrand (patrz niżej).
+Otwórz `index.html` w przeglądarce. Gra nie potrzebuje budowania. Poziom i tła powstają w kodzie (`game.js`). Rycerz, wrogowie, muzyka i dźwięki pochodzą z NightBrand (patrz niżej).
 
 ## Sterowanie
 
@@ -34,3 +34,17 @@ python3 game/tools/build_sprites.py /ścieżka/do/wyprawa
 ```
 
 Bez atlasu gra nadal działa i rysuje postacie kształtami z kodu.
+
+## Muzyka i dźwięki
+
+`tools/copy_audio.py` kopiuje z NightBrand 37 efektów (Kenney i inne paczki CC0, opis źródeł w `wyprawa/docs/ASSETY_UKLAD.md`) oraz 3 utwory do `assets/audio/`. Utwory są przekodowane do 128 kb/s:
+
+- menu i zakończenie: `intro`,
+- eksploracja: `c1` (Spalona Osada),
+- walka ze Strzygą: `crypt`.
+
+```
+python3 game/tools/copy_audio.py /ścieżka/do/wyprawa
+```
+
+Głośność efektów jest wyrównywana w kodzie (`SAMPLE_DB` w `game.js`). Muzyka i dźwięk mają osobne przełączniki w menu pauzy, zapamiętywane w przeglądarce. Gra otwarta z pliku odtwarza efekty przez `<audio>`, a z serwera przez Web Audio. Gdy plik się nie wczyta, gra odtwarza dźwięk generowany w kodzie.
