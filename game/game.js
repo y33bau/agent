@@ -26,6 +26,7 @@
   const dark = mk(W * RS, H * RS);
   const dctx = dark.getContext('2d');
   let K = 1;
+  let touchMode = false; // set when on-screen controls are shown
   function resize() {
     const s = Math.min(innerWidth / W, innerHeight / H);
     const dpr = window.devicePixelRatio || 1;
@@ -34,7 +35,7 @@
     view.width = Math.max(W, Math.floor(W * s * dpr));
     view.height = Math.max(H, Math.floor(H * s * dpr));
     K = view.width / W;
-    const rs = Math.max(2, Math.min(4, Math.round(K)));
+    const rs = Math.max(2, Math.min(touchMode ? 2 : 4, Math.round(K)));
     if (rs !== RS) {
       RS = rs;
       buf.width = dark.width = W * RS;
@@ -135,7 +136,8 @@
   let gpHeld = {};
   const queued = {};
   let pressed = {};
-  const held = a => kbHeld[a] > 0 || !!gpHeld[a];
+  const touchHeld = {};
+  const held = a => kbHeld[a] > 0 || !!gpHeld[a] || !!touchHeld[a];
   addEventListener('keydown', e => {
     const a = KEYMAP[e.code];
     if (!a) return;
@@ -158,6 +160,107 @@
     audioInit();
     view.focus();
   });
+
+  // ---------------------------------------------------------------- touch
+  // On-screen controls for phones: a floating stick on the left half and
+  // buttons on the right. They feed the same actions as keys and pads.
+  const touchUI = document.getElementById('touch');
+  function showTouch() {
+    if (touchMode || !touchUI) return;
+    touchMode = true;
+    touchUI.hidden = false;
+    resize();
+  }
+  if (touchUI) {
+    if (window.matchMedia && matchMedia('(pointer: coarse)').matches) showTouch();
+    addEventListener('pointerdown', e => e.pointerType === 'touch' && showTouch(), true);
+    const press = (a, on) => {
+      if (on && !touchHeld[a]) queued[a] = true;
+      touchHeld[a] = on;
+    };
+    for (const b of touchUI.querySelectorAll('[data-a]')) {
+      const a = b.dataset.a;
+      const up = () => {
+        b.classList.remove('on');
+        press(a, false);
+      };
+      b.addEventListener('pointerdown', e => {
+        e.preventDefault();
+        audioInit();
+        b.setPointerCapture(e.pointerId);
+        b.classList.add('on');
+        press(a, true);
+      });
+      b.addEventListener('pointerup', up);
+      b.addEventListener('pointercancel', up);
+      b.addEventListener('lostpointercapture', up);
+    }
+    const full = document.getElementById('tFull');
+    if (full)
+      full.addEventListener('click', () => {
+        const d = document;
+        try {
+          if (d.fullscreenElement) d.exitFullscreen();
+          else d.documentElement.requestFullscreen().catch(() => {});
+        } catch (err) {
+          /* the viewer may not allow fullscreen */
+        }
+      });
+    // the stick appears where the thumb lands
+    const zone = document.getElementById('tZone');
+    const base = document.getElementById('tStick');
+    const knob = document.getElementById('tKnob');
+    let stickId = null;
+    let ox = 0;
+    let oy = 0;
+    const DIRS = ['left', 'right', 'up', 'down'];
+    const setDirs = now => DIRS.forEach(d => press(d, !!now[d]));
+    const place = (x, y) => {
+      base.style.left = x + 'px';
+      base.style.top = y + 'px';
+    };
+    const reset = () => {
+      stickId = null;
+      base.classList.remove('on');
+      base.style.left = base.style.top = '';
+      knob.style.transform = '';
+      setDirs({});
+    };
+    zone.addEventListener('pointerdown', e => {
+      if (stickId !== null) return;
+      e.preventDefault();
+      audioInit();
+      stickId = e.pointerId;
+      zone.setPointerCapture(e.pointerId);
+      ox = e.clientX;
+      oy = e.clientY;
+      place(ox, oy);
+      base.classList.add('on');
+    });
+    zone.addEventListener('pointermove', e => {
+      if (e.pointerId !== stickId) return;
+      const r = base.offsetWidth / 2;
+      let dx = e.clientX - ox;
+      let dy = e.clientY - oy;
+      const len = Math.hypot(dx, dy);
+      if (len > r) {
+        // drag the stick along so turning around stays quick
+        ox += (dx * (len - r)) / len;
+        oy += (dy * (len - r)) / len;
+        place(ox, oy);
+        dx = e.clientX - ox;
+        dy = e.clientY - oy;
+      }
+      knob.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
+      setDirs({ left: dx < -r * 0.3, right: dx > r * 0.3, up: dy < -r * 0.6, down: dy > r * 0.6 });
+    });
+    zone.addEventListener('pointerup', e => e.pointerId === stickId && reset());
+    zone.addEventListener('pointercancel', e => e.pointerId === stickId && reset());
+    addEventListener('blur', () => {
+      reset();
+      for (const k in touchHeld) touchHeld[k] = false;
+    });
+  }
   const GPMAP = {
     0: 'jump',
     2: 'attack',
@@ -598,14 +701,31 @@
     ['bies', 144, 16]
   ];
   const SIGNS = [
-    { tx: 13, lines: ['A / D albo strzałki: ruch', 'Spacja: skok (przytrzymaj, by skoczyć wyżej)'] },
-    { tx: 19, lines: ['J: cięcie mieczem', 'trzy cięcia z rzędu to pełne combo'] },
-    { tx: 33, lines: ['K albo Shift: unik', 'w uniku przenikasz wrogów i ciosy'] },
+    {
+      tx: 13,
+      lines: ['A / D albo strzałki: ruch', 'Spacja: skok (przytrzymaj, by skoczyć wyżej)'],
+      touch: ['Gałka po lewej: ruch', 'Skok: przytrzymaj, by skoczyć wyżej']
+    },
+    {
+      tx: 19,
+      lines: ['J: cięcie mieczem', 'trzy cięcia z rzędu to pełne combo'],
+      touch: ['Atak: cięcie mieczem', 'trzy cięcia z rzędu to pełne combo']
+    },
+    {
+      tx: 33,
+      lines: ['K albo Shift: unik', 'w uniku przenikasz wrogów i ciosy'],
+      touch: ['Unik: przewrót', 'w uniku przenikasz wrogów i ciosy']
+    },
     {
       tx: 39,
-      lines: ['L: parowanie, tuż przed ciosem wroga', 'po udanym parowaniu tnij: kontra zadaje potrójne rany']
+      lines: ['L: parowanie, tuż przed ciosem wroga', 'po udanym parowaniu tnij: kontra zadaje potrójne rany'],
+      touch: ['Paruj: tuż przed ciosem wroga', 'po udanym parowaniu tnij: kontra zadaje potrójne rany']
     },
-    { tx: 49, lines: ['F: zapal gromnicę i ulecz rany', 'E przy kapliczce: modlitwa, odpoczynek, dary'] },
+    {
+      tx: 49,
+      lines: ['F: zapal gromnicę i ulecz rany', 'E przy kapliczce: modlitwa, odpoczynek, dary'],
+      touch: ['Lecz: zapal gromnicę i ulecz rany', 'gałka w górę przy kapliczce: modlitwa, dary']
+    },
     { tx: 89, lines: ['Czerwona poświata zapowiada cios,', 'którego nie da się sparować. Zrób unik.'] },
     { tx: 158, lines: ['Za urwiskiem, na uroczysku,', 'czeka Strzyga. Ma dwie dusze.'] }
   ];
@@ -3011,12 +3131,14 @@
       if (d > 70) continue;
       const a = clamp((70 - d) / 30, 0, 1);
       const x = clamp(wx - cx, 90, W - 90);
-      s.lines.forEach((l, i) => txt(l, x, wy - cy - 14 + i * 9 - (s.lines.length - 1) * 9, 7, '#e8dcc0', 'center', a));
+      const lines = (touchMode && s.touch) || s.lines;
+      lines.forEach((l, i) => txt(l, x, wy - cy - 14 + i * 9 - (lines.length - 1) * 9, 7, '#e8dcc0', 'center', a));
     }
     if (game.state === 'play' && player.onGround && player.state !== 'dead') {
       const s = nearShrine();
-      if (s) txt('E: pomódl się', s.x + 8 - cx, s.y - 54 - cy, 7, '#ffd890');
-      if (nearBell()) txt('E: uderz w dzwon', BELL.x + 8 - cx, BELL.y - 52 - cy, 7, '#ffd890');
+      const key = touchMode ? 'Gałka w górę: ' : 'E: ';
+      if (s) txt(key + 'pomódl się', s.x + 8 - cx, s.y - 54 - cy, 7, '#ffd890');
+      if (nearBell()) txt(key + 'uderz w dzwon', BELL.x + 8 - cx, BELL.y - 52 - cy, 7, '#ffd890');
     }
     for (const f of floaters) txt(f.text, f.x - cx, f.y - cy - f.t * 16, 7, f.col, 'center', clamp(1.6 - f.t, 0, 1));
     drawHUD();
@@ -3080,7 +3202,10 @@
       if (o.right) txt(o.right, x + 226, yy, 7, o.ok ? '#c8b090' : '#6a5a50', 'right');
       if (o.desc) txt(o.desc, x + 26, yy + 7, 5.5, '#8a7a6a', 'left');
     });
-    txt('W/S wybór · J albo Enter zatwierdź · K wyjdź · popiół: ' + save.ash, W / 2, y + 132, 6, '#8a7a6a');
+    const help = touchMode
+      ? 'gałka: wybór · Atak: zatwierdź · Unik: wyjdź'
+      : 'W/S wybór · J albo Enter zatwierdź · K wyjdź';
+    txt(help + ' · popiół: ' + save.ash, W / 2, y + 132, 6, '#8a7a6a');
   }
   function drawPause() {
     vctx.fillStyle = 'rgba(0,0,0,0.55)';
@@ -3109,6 +3234,17 @@
       ['Modlitwa przy kapliczce', 'E albo W'],
       ['Pauza · wycisz', 'Esc · M']
     ];
+    if (touchMode)
+      rows.splice(
+        0,
+        rows.length,
+        ['Ruch', 'gałka: dotknij lewej połowy ekranu'],
+        ['Skok, atak, unik', 'przyciski Skok, Atak, Unik'],
+        ['Parowanie', 'Paruj'],
+        ['Gromnica (leczenie)', 'Lecz'],
+        ['Modlitwa przy kapliczce', 'gałka w górę'],
+        ['Pauza', 'przycisk II u góry']
+      );
     rows.forEach((r, i) => {
       txt(r[0], x - 6, y + i * 10, 7, '#a89880', 'right');
       txt(r[1], x + 6, y + i * 10, 7, '#e8dcc0', 'left');
@@ -3125,7 +3261,13 @@
       txt((sel ? '›  ' : '') + o + (sel ? '  ‹' : ''), W / 2, 124 + i * 16, 11, sel ? '#ffe0a8' : '#a89880');
     });
     controlsList(W / 2, 170);
-    txt('Gamepad też działa · Enter, J albo Spacja, by zacząć', W / 2, H - 10, 6, '#7a6a60');
+    txt(
+      touchMode ? 'Dotknij Atak albo Skok, by zacząć' : 'Gamepad też działa · Enter, J albo Spacja, by zacząć',
+      W / 2,
+      H - 10,
+      6,
+      '#7a6a60'
+    );
   }
   function drawEnding() {
     const a = clamp(game.endT / 2, 0, 1);

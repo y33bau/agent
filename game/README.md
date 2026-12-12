@@ -17,6 +17,17 @@ Otwórz `index.html` w przeglądarce. Gra nie potrzebuje budowania. Poziom i tł
 | Modlitwa przy kapliczce | E, W | krzyżak w górę |
 | Pauza, wycisz | Esc, M | Start |
 
+### Telefon (dotyk)
+
+Przyciski dotykowe pojawiają się same na telefonie i tablecie. Graj w poziomie.
+
+- **Ruch:** dotknij lewej połowy ekranu i przeciągnij. Gałka pojawia się pod palcem.
+- **Modlitwa przy kapliczce:** gałka w górę.
+- **Przyciski po prawej:** Skok, Atak, Unik, Paruj, Lecz.
+- **U góry:** pauza (II) i pełny ekran.
+
+W menu kapliczki gałka wybiera, Atak zatwierdza, a Unik wychodzi.
+
 ## Mechaniki
 
 - Parowanie tuż przed ciosem ogłusza wroga, a następne cięcie to kontra (×3, na bossa ×2,5). Pociski ogników da się odbić.
